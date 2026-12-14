@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   Plus,
   ArrowUpRight,
@@ -8,6 +8,7 @@ import {
   TrendingUp,
   Truck,
   Scale,
+  Calendar,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
@@ -43,9 +44,34 @@ export function HomeView({
     return `${year}-${month}`;
   }, []);
 
-  const currentMonthName = useMemo(() => {
-    return new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-  }, []);
+  const formatMonthLabel = (ym: string) => {
+    const [y, m] = ym.split("-");
+    if (!y || !m) return ym;
+    const d = new Date(Number(y), Number(m) - 1, 1);
+    return d.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  };
+
+  // Available sale months sorted newest-first
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>();
+    loads.forEach((l) => {
+      if (l.sale_date) {
+        set.add(l.sale_date.slice(0, 7));
+      }
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [loads]);
+
+  // Smart default: show current month if it has sales; otherwise default to "all" (All-Time)
+  // so the dashboard never greets partners with ₹0 / ₹0 at the start of a new month.
+  const [userPeriod, setUserPeriod] = useState<"auto" | "all" | string>("auto");
+
+  const activePeriod = useMemo(() => {
+    if (userPeriod !== "auto") return userPeriod;
+    return availableMonths.includes(currentMonthKey) ? currentMonthKey : "all";
+  }, [userPeriod, availableMonths, currentMonthKey]);
+
+  const activePeriodLabel = activePeriod === "all" ? "All-Time" : formatMonthLabel(activePeriod);
 
   // Compute all-time / lifetime totals
   const allTimeStats = useMemo(() => {
@@ -72,8 +98,8 @@ export function HomeView({
     };
   }, [loads]);
 
-  // Compute this month's stats dynamically from loads
-  const currentMonthMetrics = useMemo(() => {
+  // Compute active period's stats dynamically from loads (plus overall pending cash balances)
+  const periodMetrics = useMemo(() => {
     let salesBeforeGst = 0;
     let tonsSold = 0;
     let loadsSoldCount = 0;
@@ -89,7 +115,7 @@ export function HomeView({
     let kantaShortageLoss = 0;
 
     loads.forEach((l) => {
-      // Pending receivables from buyer
+      // Pending receivables from buyer (across all loads)
       if (l.sale_pending && l.sale_pending > 0) {
         moneyToReceiveTotal += l.sale_pending;
         if (l.is_overdue) {
@@ -97,18 +123,23 @@ export function HomeView({
         }
       }
 
-      // Pending payables to supplier
+      // Pending payables to supplier (across all loads)
       if (l.purchase_pending > 0) {
         moneyToPaySuppliers += l.purchase_pending;
       }
 
-      // Pending payables to agency
+      // Pending payables to agency (across all loads)
       if (l.freight_pending > 0) {
         moneyToPayAgencies += l.freight_pending;
       }
 
-      // Monthly sales & profit check based on sale_date
-      if (l.sale_date && l.sale_date.startsWith(currentMonthKey)) {
+      // Period sales & profit check based on sale_date
+      const matchesPeriod =
+        activePeriod === "all"
+          ? Boolean(l.sale_date)
+          : Boolean(l.sale_date && l.sale_date.startsWith(activePeriod));
+
+      if (matchesPeriod) {
         if (l.sale_amount) {
           salesBeforeGst += l.sale_amount;
         }
@@ -149,7 +180,7 @@ export function HomeView({
       kantaShortageTons,
       kantaShortageLoss,
     };
-  }, [loads, currentMonthKey]);
+  }, [loads, activePeriod]);
 
   if (isLoading) {
     return (
@@ -201,14 +232,55 @@ export function HomeView({
 
   return (
     <div className="space-y-6 px-4 md:px-8 py-4 md:py-6 pb-28 md:pb-12 max-w-7xl mx-auto w-full">
-      {/* Month Eyebrow */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-muted-foreground gap-2">
-        <div className="flex items-center gap-2">
+      {/* Period Eyebrow & Filter Switcher */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between text-xs text-muted-foreground gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 text-sm">
-            {currentMonthName}
+            {activePeriodLabel}
           </span>
           <span className="text-slate-300 dark:text-slate-700">•</span>
           <span className="text-xs text-muted-foreground font-medium">Trading Performance</span>
+          <div className="flex items-center gap-1 ml-1 bg-muted/70 p-0.5 rounded-full border border-border/60">
+            <button
+              type="button"
+              onClick={() => setUserPeriod("all")}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
+                activePeriod === "all"
+                  ? "bg-primary text-primary-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              All-Time
+            </button>
+            {availableMonths.slice(0, 3).map((ym) => (
+              <button
+                key={ym}
+                type="button"
+                onClick={() => setUserPeriod(ym)}
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors inline-flex items-center gap-1 ${
+                  activePeriod === ym
+                    ? "bg-primary text-primary-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Calendar className="h-3 w-3" />
+                {formatMonthLabel(ym).split(" ")[0]}
+              </button>
+            ))}
+            {!availableMonths.includes(currentMonthKey) && (
+              <button
+                type="button"
+                onClick={() => setUserPeriod(currentMonthKey)}
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
+                  activePeriod === currentMonthKey
+                    ? "bg-primary text-primary-foreground shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {formatMonthLabel(currentMonthKey).split(" ")[0]}
+              </button>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 font-bold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 px-3 py-1 rounded-full border border-teal-200 dark:border-teal-800 text-xs shadow-2xs">
@@ -240,22 +312,20 @@ export function HomeView({
                 </span>
               </div>
               <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200 border border-white/10 whitespace-nowrap">
-                {currentMonthName}
+                {activePeriodLabel}
               </span>
             </div>
 
             <div className="pt-1">
               <p className="text-2xl sm:text-3xl font-black tracking-tight text-white tabular-nums drop-shadow-2xs">
-                {formatINR(currentMonthMetrics.salesBeforeGst)}
+                {formatINR(periodMetrics.salesBeforeGst)}
               </p>
               <div className="flex items-center gap-2 pt-1.5 text-xs text-slate-200 font-medium flex-wrap">
                 <span className="inline-flex items-center gap-1 font-bold text-teal-300 tabular-nums">
-                  <Truck className="h-3.5 w-3.5" /> {formatTons(currentMonthMetrics.tonsSold)}
+                  <Truck className="h-3.5 w-3.5" /> {formatTons(periodMetrics.tonsSold)}
                 </span>
                 <span className="text-slate-400">•</span>
-                <span className="tabular-nums">
-                  {currentMonthMetrics.loadsSoldCount} Loads Sold
-                </span>
+                <span className="tabular-nums">{periodMetrics.loadsSoldCount} Loads Sold</span>
                 <span className="text-slate-400">•</span>
                 <span className="text-teal-200 font-bold tabular-nums">
                   All-Time: {formatTons(allTimeStats.totalTonsSold)}
@@ -277,12 +347,12 @@ export function HomeView({
           </div>
           <div className="pt-1">
             <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-              {formatINR(currentMonthMetrics.netProfitBeforeGst)}
+              {formatINR(periodMetrics.netProfitBeforeGst)}
             </p>
             <div className="flex flex-col gap-0.5 pt-0.5 text-[11px]">
               <span className="text-muted-foreground font-medium">
-                Gross: {formatINR(currentMonthMetrics.grossProfitBeforeGst)} · Comm: -
-                {formatINR(currentMonthMetrics.sardarjiCommission)}
+                Gross: {formatINR(periodMetrics.grossProfitBeforeGst)} · Comm: -
+                {formatINR(periodMetrics.sardarjiCommission)}
               </span>
               <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300">
                 ₹100/ton Sardarji commission deducted
@@ -322,23 +392,23 @@ export function HomeView({
             </span>
             <span
               className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                currentMonthMetrics.kantaShortageTons > 0
+                periodMetrics.kantaShortageTons > 0
                   ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
                   : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
               }`}
             >
-              {currentMonthMetrics.kantaShortageTons > 0 ? "Shortage Loss" : "Exact Match"}
+              {periodMetrics.kantaShortageTons > 0 ? "Shortage Loss" : "Exact Match"}
             </span>
           </div>
           <div className="pt-1">
-            {currentMonthMetrics.kantaShortageTons > 0 ? (
+            {periodMetrics.kantaShortageTons > 0 ? (
               <>
                 <p className="text-2xl font-black text-destructive tabular-nums">
-                  -{formatINR(currentMonthMetrics.kantaShortageLoss)}
+                  -{formatINR(periodMetrics.kantaShortageLoss)}
                 </p>
                 <span className="text-[11px] font-semibold text-muted-foreground block pt-0.5 tabular-nums">
-                  Loss: {Math.round(currentMonthMetrics.kantaShortageTons * 1000)} kg (
-                  {formatTons(currentMonthMetrics.kantaShortageTons)})
+                  Loss: {Math.round(periodMetrics.kantaShortageTons * 1000)} kg (
+                  {formatTons(periodMetrics.kantaShortageTons)})
                 </span>
               </>
             ) : (
@@ -486,16 +556,16 @@ export function HomeView({
                   <span className="text-[11px] text-muted-foreground font-medium">
                     Customer pending khata
                   </span>
-                  {currentMonthMetrics.moneyToReceiveOverdue > 0 && (
+                  {periodMetrics.moneyToReceiveOverdue > 0 && (
                     <span className="flex items-center gap-1 text-[11px] font-bold text-destructive tabular-nums">
                       <AlertCircle className="h-3 w-3" />
-                      {formatINR(currentMonthMetrics.moneyToReceiveOverdue)} overdue
+                      {formatINR(periodMetrics.moneyToReceiveOverdue)} overdue
                     </span>
                   )}
                 </div>
               </div>
               <span className="text-base font-black text-teal-700 dark:text-teal-400 tabular-nums">
-                {formatINR(currentMonthMetrics.moneyToReceiveTotal)}
+                {formatINR(periodMetrics.moneyToReceiveTotal)}
               </span>
             </div>
 
@@ -513,7 +583,7 @@ export function HomeView({
                 </div>
               </div>
               <span className="text-base font-black text-rose-600 dark:text-rose-400 tabular-nums">
-                {formatINR(currentMonthMetrics.moneyToPaySuppliers)}
+                {formatINR(periodMetrics.moneyToPaySuppliers)}
               </span>
             </div>
 
@@ -531,7 +601,7 @@ export function HomeView({
                 </div>
               </div>
               <span className="text-base font-black text-blue-600 dark:text-blue-400 tabular-nums">
-                {formatINR(currentMonthMetrics.moneyToPayAgencies)}
+                {formatINR(periodMetrics.moneyToPayAgencies)}
               </span>
             </div>
           </div>
