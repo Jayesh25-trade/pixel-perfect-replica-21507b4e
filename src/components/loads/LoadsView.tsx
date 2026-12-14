@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import type { LoadDetail } from "@/hooks/use-load-accounts";
 import { formatINR, formatTons, formatDate, computeSardarjiCommission } from "@/lib/calculations";
+import { sanitizePartyName } from "@/lib/formatters";
 import { type EnrichedChallan, findMatchingChallan } from "@/hooks/use-formomatic-challans";
 
 interface LoadsViewProps {
@@ -346,7 +347,7 @@ export function LoadsView({
                     <FileCheck2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                     <span>
                       Created from Challan: <strong>{matchedChallan.pc_no || "AT Challan"}</strong>{" "}
-                      ({matchedChallan.party_name})
+                      ({sanitizePartyName(matchedChallan.party_name)})
                     </span>
                   </div>
                 )}
@@ -354,9 +355,14 @@ export function LoadsView({
                 {/* Load details summary */}
                 <div className="flex items-center justify-between text-xs text-muted-foreground border-t border-border/70 pt-2 font-medium">
                   <div>
-                    <span className="text-foreground font-semibold">{l.supplier_name}</span>
+                    <span className="text-foreground font-semibold">
+                      {sanitizePartyName(l.supplier_name)}
+                    </span>
                     {l.buyer_name && (
-                      <span className="text-primary font-bold"> → {l.buyer_name}</span>
+                      <span className="text-primary font-bold">
+                        {" "}
+                        → {sanitizePartyName(l.buyer_name)}
+                      </span>
                     )}
                   </div>
                   <div className="font-mono text-[11px]">

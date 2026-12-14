@@ -142,10 +142,10 @@ function AppIndex() {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-12 w-12 rounded-2xl bg-teal-700 dark:bg-teal-600 flex items-center justify-center text-white font-black text-xl shadow-md animate-pulse">
+          <div className="h-12 w-12 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-bold text-xl">
             AT
           </div>
-          <p className="text-xs font-semibold text-muted-foreground">Resuming secure session...</p>
+          <p className="text-sm font-medium text-muted-foreground">Resuming secure session...</p>
         </div>
       </div>
     );

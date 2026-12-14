@@ -5,20 +5,25 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-full: 9999px;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -27,14 +32,20 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-subtle: var(--destructive-subtle);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-positive: var(--positive);
-  --color-positive-foreground: var(--positive-foreground);
+  --color-neutral-status: var(--neutral-status);
+  --color-neutral-status-subtle: var(--neutral-status-subtle);
+  --color-neutral-status-foreground: var(--neutral-status-foreground);
   --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
   --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-foreground: var(--info-foreground);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -42,70 +53,114 @@
   --color-chart-5: var(--chart-5);
 }
 
-/* Light Theme: Executive Modern Slate & Emerald (Vibrant, high-contrast, premium banking feel) */
+/* Light Theme (Corporate Finance & Logistics) — Zero Green, High Contrast */
 :root {
-  --radius: 0.75rem;
-  --background: oklch(0.985 0.003 247);
-  --foreground: oklch(0.15 0.02 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0.02 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0.02 260);
-  --primary: oklch(0.46 0.16 158);
-  --primary-foreground: oklch(0.99 0.005 150);
-  --secondary: oklch(0.96 0.008 247);
-  --secondary-foreground: oklch(0.2 0.03 260);
-  --muted: oklch(0.95 0.008 247);
-  --muted-foreground: oklch(0.46 0.025 255);
-  --accent: oklch(0.94 0.025 158);
-  --accent-foreground: oklch(0.25 0.09 158);
-  --destructive: oklch(0.56 0.22 25);
-  --destructive-foreground: oklch(0.99 0 0);
-  --positive: oklch(0.5 0.16 155);
-  --positive-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.68 0.18 70);
-  --warning-foreground: oklch(0.2 0.05 70);
-  --border: oklch(0.91 0.006 247);
-  --input: oklch(0.91 0.006 247);
-  --ring: oklch(0.46 0.16 158);
-  --chart-1: oklch(0.46 0.16 158);
-  --chart-2: oklch(0.68 0.18 70);
-  --chart-3: oklch(0.55 0.18 240);
-  --chart-4: oklch(0.7 0.12 180);
-  --chart-5: oklch(0.6 0.15 300);
+  --radius: 0.5rem;
+  /* 8px buttons/inputs; cards use 12px (rounded-xl) */
+  --background: #f5f6f8;
+  --surface: #ffffff;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-foreground: #111827;
+  --popover: #ffffff;
+  --popover-foreground: #111827;
+
+  /* Deep Navy Primary */
+  --primary: #1e3a5f;
+  --primary-hover: #162c49;
+  --primary-foreground: #ffffff;
+
+  --secondary: #eef1f5;
+  --secondary-foreground: #111827;
+  --muted: #eef1f5;
+  --muted-foreground: #4b5563;
+  /* Never lighter than #4B5563 */
+
+  --accent: #eef2f7;
+  --accent-foreground: #1e3a5f;
+
+  /* Neutral status (paid, completed, exact match): slate on soft slate tint */
+  --neutral-status: #475569;
+  --neutral-status-subtle: #eef1f5;
+  --neutral-status-foreground: #475569;
+
+  /* Overdue, amount payable, destructive actions */
+  --destructive: #b42318;
+  --destructive-subtle: #fdecea;
+  --destructive-foreground: #ffffff;
+
+  /* Warning, Sardarji commission, partial payment */
+  --warning: #b45309;
+  --warning-subtle: #fef3e2;
+  --warning-foreground: #92400e;
+
+  /* Links, focus indicator, informational cues */
+  --info: #2563eb;
+  --info-subtle: #eff6ff;
+  --info-foreground: #1d4ed8;
+
+  --border: #e3e6eb;
+  --input: #cbd5e1;
+  --ring: #2563eb;
+
+  /* Charts: Deep Navy + Neutral Grey comparison */
+  --chart-1: #1e3a5f;
+  --chart-2: #94a3b8;
+  --chart-3: #64748b;
+  --chart-4: #b45309;
+  --chart-5: #b42318;
 }
 
-/* Dark Theme: Luxury Midnight Obsidian & Emerald Glow */
+/* Dark Theme (Dark Industrial) — Charcoal Surface + Steel Navy Primary + Zero Green */
 .dark {
-  --radius: 0.75rem;
-  --background: oklch(0.12 0.015 250);
-  --foreground: oklch(0.96 0.01 250);
-  --card: oklch(0.17 0.02 250);
-  --card-foreground: oklch(0.96 0.01 250);
-  --popover: oklch(0.17 0.02 250);
-  --popover-foreground: oklch(0.96 0.01 250);
-  --primary: oklch(0.7 0.18 160);
-  --primary-foreground: oklch(0.12 0.02 160);
-  --secondary: oklch(0.22 0.025 250);
-  --secondary-foreground: oklch(0.94 0.015 250);
-  --muted: oklch(0.22 0.025 250);
-  --muted-foreground: oklch(0.65 0.025 250);
-  --accent: oklch(0.24 0.035 160);
-  --accent-foreground: oklch(0.96 0.01 250);
-  --destructive: oklch(0.65 0.2 25);
-  --destructive-foreground: oklch(0.99 0 0);
-  --positive: oklch(0.74 0.16 155);
-  --positive-foreground: oklch(0.12 0.02 155);
-  --warning: oklch(0.78 0.17 75);
-  --warning-foreground: oklch(0.16 0.03 75);
-  --border: oklch(0.25 0.02 250);
-  --input: oklch(0.25 0.02 250);
-  --ring: oklch(0.7 0.18 160);
-  --chart-1: oklch(0.7 0.18 160);
-  --chart-2: oklch(0.74 0.16 155);
-  --chart-3: oklch(0.68 0.15 220);
-  --chart-4: oklch(0.8 0.12 110);
-  --chart-5: oklch(0.72 0.16 320);
+  --radius: 0.5rem;
+  --background: #14171c;
+  --surface: #1c2027;
+  --foreground: #f3f4f6;
+  --card: #1c2027;
+  --card-foreground: #f3f4f6;
+  --popover: #1c2027;
+  --popover-foreground: #f3f4f6;
+
+  /* Shifted lighter navy/blue for accessible primary on dark surfaces */
+  --primary: #5b8def;
+  --primary-hover: #4a7de0;
+  --primary-foreground: #0f172a;
+
+  --secondary: #252a34;
+  --secondary-foreground: #f3f4f6;
+  --muted: #252a34;
+  --muted-foreground: #9ca3af;
+
+  --accent: #232b3a;
+  --accent-foreground: #bfdbfe;
+
+  --neutral-status: #cbd5e1;
+  --neutral-status-subtle: #252a34;
+  --neutral-status-foreground: #cbd5e1;
+
+  --destructive: #f87171;
+  --destructive-subtle: rgba(180, 35, 24, 0.22);
+  --destructive-foreground: #fee2e2;
+
+  /* Amber only for warnings */
+  --warning: #fbbf24;
+  --warning-subtle: rgba(180, 83, 9, 0.22);
+  --warning-foreground: #fde68a;
+
+  --info: #5b8def;
+  --info-subtle: rgba(91, 141, 239, 0.16);
+  --info-foreground: #bfdbfe;
+
+  --border: #2a303b;
+  --input: #3a4252;
+  --ring: #5b8def;
+
+  --chart-1: #5b8def;
+  --chart-2: #64748b;
+  --chart-3: #94a3b8;
+  --chart-4: #fbbf24;
+  --chart-5: #f87171;
 }
 
 @layer base {
@@ -113,12 +168,30 @@
     border-color: var(--color-border);
   }
 
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-tap-highlight-color: transparent;
   }
+
+  table {
+    font-size: 15px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Touch-optimized mobile layout rules */
@@ -130,25 +203,38 @@
   padding-top: max(12px, env(safe-area-inset-top));
 }
 
-/* Ensure minimum touch target for mobile interactive elements */
+/* Minimum 48x44 touch target for mobile & elderly usability */
 .touch-target {
   min-height: 48px;
-  min-width: 48px;
+  min-width: 44px;
 }
 
 /* Custom scrollbar for horizontal table scroll areas */
 .custom-scrollbar::-webkit-scrollbar {
   height: 6px;
+  width: 6px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
   background: var(--muted);
-  border-radius: 999px;
+  border-radius: 9999px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 999px;
+  background: var(--input);
+  border-radius: 9999px;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Print Styles for Statements */

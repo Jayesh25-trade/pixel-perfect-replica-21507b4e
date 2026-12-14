@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { type EnrichedChallan } from "@/hooks/use-formomatic-challans";
 import { generateAaravChallanPdf } from "@/utils/generateChallanPdf";
 import { formatTons } from "@/lib/calculations";
+import { sanitizePartyName } from "@/lib/formatters";
 import type { LoadDetail } from "@/hooks/use-load-accounts";
 
 interface ChallansViewProps {
@@ -243,25 +244,25 @@ export function ChallansView({
                       <Building2 className="h-3.5 w-3.5" /> Customer (Buyer)
                     </div>
                     <p className="text-sm font-extrabold text-foreground truncate">
-                      {c.party_name || "Direct Customer / Factory"}
+                      {sanitizePartyName(c.party_name) || "Direct Customer / Factory"}
                     </p>
                   </div>
 
                   {/* Truck & Material & Tons */}
-                  <div className="grid grid-cols-2 gap-2 text-[11px] font-mono bg-muted/40 p-2.5 rounded-xl">
+                  <div className="grid grid-cols-2 gap-2 text-xs bg-muted/40 p-2.5 rounded-xl">
                     <div>
-                      <span className="text-muted-foreground flex items-center gap-1 text-[10px]">
+                      <span className="text-muted-foreground flex items-center gap-1 text-xs">
                         <Truck className="h-3 w-3" /> Truck
                       </span>
-                      <strong className="text-foreground text-xs">
+                      <strong className="text-foreground font-mono text-xs block mt-0.5">
                         {c.truck_no || "Not stated"}
                       </strong>
                     </div>
 
                     <div>
-                      <span className="text-muted-foreground text-[10px]">Material</span>
+                      <span className="text-muted-foreground text-xs block">Material</span>
                       <strong
-                        className={`block text-xs uppercase ${
+                        className={`block text-xs uppercase mt-0.5 ${
                           isBriquette ? "text-amber-600" : "text-slate-800 dark:text-slate-200"
                         }`}
                       >
@@ -270,17 +271,19 @@ export function ChallansView({
                     </div>
 
                     <div>
-                      <span className="text-muted-foreground text-[10px]">Challan Weight</span>
-                      <strong className="text-foreground text-xs">
+                      <span className="text-muted-foreground text-xs block">Challan Weight</span>
+                      <strong className="text-foreground text-xs tabular-nums block mt-0.5">
                         {c.quantity ? `${c.quantity} t` : "0 t"}
                       </strong>
                     </div>
 
                     <div>
-                      <span className="text-muted-foreground flex items-center gap-1 text-[10px]">
+                      <span className="text-muted-foreground flex items-center gap-1 text-xs">
                         <Calendar className="h-3 w-3" /> Date
                       </span>
-                      <strong className="text-foreground text-xs">{c.date || "---"}</strong>
+                      <strong className="text-foreground text-xs tabular-nums block mt-0.5">
+                        {c.date || "---"}
+                      </strong>
                     </div>
                   </div>
                 </div>

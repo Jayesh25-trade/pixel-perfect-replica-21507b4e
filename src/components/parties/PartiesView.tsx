@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import type { Party, PartyBalance, LoadDetail, Payment } from "@/hooks/use-load-accounts";
 import { formatINR } from "@/lib/calculations";
+import { sanitizePartyName } from "@/lib/formatters";
 import { PartyStatementModal } from "@/components/parties/PartyStatementModal";
 import { AddPartyDialog } from "@/components/parties/AddPartyDialog";
 import type { PartyType } from "@/lib/calculations";
@@ -293,7 +294,9 @@ export function PartiesView({
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <strong className="text-sm font-black text-foreground">{p.name}</strong>
+                      <strong className="text-sm font-black text-foreground">
+                        {sanitizePartyName(p.name)}
+                      </strong>
                       <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
                         {p.type}
                       </span>

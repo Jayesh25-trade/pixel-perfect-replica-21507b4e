@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { LoadDetail, Payment } from "@/hooks/use-load-accounts";
 import { formatINR, formatTons, formatDate } from "@/lib/calculations";
+import { sanitizePartyName } from "@/lib/formatters";
 import { generatePartyLedgerPdf } from "@/utils/generatePartyLedgerPdf";
 
 export interface LedgerEntry {
@@ -107,7 +108,7 @@ export function PartyStatementModal({
           id: `load-bill-${l.id}`,
           date: l.load_date,
           voucherType: "Purchase Bill",
-          particulars: `By Purchase A/c (${l.truck_number} · ${formatTons(l.tons_bought)} ${l.material} @ ${formatINR(l.buy_rate)}/t + ${l.gst_rate}% GST ₹${formatINR(l.purchase_gst)})`,
+          particulars: `By Purchase A/c (${l.truck_number} · ${formatTons(l.tons_bought)} ${l.material} @ ${formatINR(l.buy_rate)}/t + ${l.gst_rate}% GST ${formatINR(l.purchase_gst)})`,
           reference: l.truck_number,
           debit: 0,
           credit: l.purchase_total,
@@ -133,7 +134,7 @@ export function PartyStatementModal({
           id: `load-bill-${l.id}`,
           date: saleDate,
           voucherType: "Sale Invoice",
-          particulars: `To Sales A/c (${l.truck_number} · ${formatTons(l.tons_received ?? l.tons_bought)} ${l.material} @ ${formatINR(l.sale_rate ?? 0)}/t + ${l.gst_rate}% GST ₹${formatINR(l.sale_gst ?? 0)})`,
+          particulars: `To Sales A/c (${l.truck_number} · ${formatTons(l.tons_received ?? l.tons_bought)} ${l.material} @ ${formatINR(l.sale_rate ?? 0)}/t + ${l.gst_rate}% GST ${formatINR(l.sale_gst ?? 0)})`,
           reference: l.truck_number,
           debit: saleTotal,
           credit: 0,
@@ -402,7 +403,9 @@ export function PartyStatementModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div>
                 <span className="text-muted-foreground text-[11px] block">Ledger Account Name</span>
-                <strong className="text-base font-bold text-foreground">{partyName}</strong>
+                <strong className="text-base font-bold text-foreground">
+                  {sanitizePartyName(partyName)}
+                </strong>
                 <p className="text-muted-foreground text-[11px] mt-0.5">{groupLabel}</p>
               </div>
               <div className="space-y-1 sm:text-right">

@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import type { LoadDetail, UnsoldStock } from "@/hooks/use-load-accounts";
 import { formatINR, formatTons, formatDate, computeSardarjiCommission } from "@/lib/calculations";
+import { sanitizePartyName } from "@/lib/formatters";
 
 interface HomeViewProps {
   loads: LoadDetail[];
@@ -539,7 +540,7 @@ export function HomeView({
                       </p>
                       {l.buyer_name && (
                         <span className="hidden sm:inline-block text-xs text-muted-foreground font-medium">
-                          ({l.supplier_name} → {l.buyer_name})
+                          ({sanitizePartyName(l.supplier_name)} → {sanitizePartyName(l.buyer_name)})
                         </span>
                       )}
                     </div>
