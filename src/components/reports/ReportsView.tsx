@@ -223,36 +223,49 @@ export function ReportsView({
       )}
 
       {/* Total Overview Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-white to-emerald-50/50 dark:from-slate-900 dark:to-emerald-950/20 p-4 space-y-1.5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              Net Trading Profit
+              Our Net Trading Profit
             </span>
             <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full">
-              After -₹100/t comm.
+              Final Realized
             </span>
           </div>
           <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
             {formatINR(totals.profit - computeSardarjiCommission(totals.tonsSold))}
           </p>
-          <div className="flex items-center justify-between text-[10px] text-muted-foreground font-medium">
-            <span>
-              {totals.loadsCount} loads · {formatTons(totals.tonsSold)} sold
+          <span className="text-[10px] text-muted-foreground block font-medium tabular-nums">
+            Gross: {formatINR(totals.profit)} · {totals.loadsCount} loads
+          </span>
+        </div>
+
+        <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-white to-amber-50/40 dark:from-slate-900 dark:to-amber-950/20 p-4 space-y-1.5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
+              Sardarji Total (₹100/t)
             </span>
-            <span>
-              Gross: {formatINR(totals.profit)} · Comm: -
-              {formatINR(computeSardarjiCommission(totals.tonsSold))}
+            <span className="text-[10px] font-semibold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 rounded-full">
+              {formatTons(totals.tonsSold)}
             </span>
           </div>
+          <p className="text-xl font-black text-amber-700 dark:text-amber-400 tabular-nums">
+            {formatINR(computeSardarjiCommission(totals.tonsSold))}
+          </p>
+          <span className="text-[10px] text-muted-foreground block font-medium tabular-nums">
+            {formatTons(totals.tonsSold)} sold × ₹100/ton
+          </span>
         </div>
 
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-card p-4 space-y-1.5 shadow-xs">
           <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
             Net GST Position
           </span>
-          <p className="text-xl font-black text-foreground font-mono">{formatINR(totals.netGst)}</p>
-          <span className="text-[10px] text-muted-foreground block font-medium">
+          <p className="text-xl font-black text-foreground tabular-nums">
+            {formatINR(totals.netGst)}
+          </p>
+          <span className="text-[10px] text-muted-foreground block font-medium tabular-nums">
             Collected {formatINR(totals.gstCollected)} - Paid {formatINR(totals.gstPaid)}
           </span>
         </div>

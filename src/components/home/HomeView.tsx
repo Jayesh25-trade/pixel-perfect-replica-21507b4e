@@ -62,14 +62,12 @@ export function HomeView({
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [loads]);
 
-  // Smart default: show current month if it has sales; otherwise default to "all" (All-Time)
-  // so the dashboard never greets partners with ₹0 / ₹0 at the start of a new month.
-  const [userPeriod, setUserPeriod] = useState<"auto" | "all" | string>("auto");
+  // Default to "all" (All-Time) so Dad & partners immediately see complete business totals
+  // (Total Sales, Gross Margin, Sardarji Commission Total, and Our Net Profit),
+  // with 1-click pills to filter by any individual month.
+  const [userPeriod, setUserPeriod] = useState<"all" | string>("all");
 
-  const activePeriod = useMemo(() => {
-    if (userPeriod !== "auto") return userPeriod;
-    return availableMonths.includes(currentMonthKey) ? currentMonthKey : "all";
-  }, [userPeriod, availableMonths, currentMonthKey]);
+  const activePeriod = userPeriod;
 
   const activePeriodLabel = activePeriod === "all" ? "All-Time" : formatMonthLabel(activePeriod);
 
@@ -78,15 +76,17 @@ export function HomeView({
     let totalTonsSold = 0;
     let totalLoadsSold = 0;
     let totalAllTimeNetProfit = 0;
+    let totalAllTimeCommission = 0;
 
     loads.forEach((l) => {
       if (l.sale_date) {
         const tons = l.tons_received ?? l.tons_bought ?? 0;
+        const comm = computeSardarjiCommission(tons);
         totalTonsSold += tons;
         totalLoadsSold += 1;
+        totalAllTimeCommission += comm;
         if (l.profit !== null) {
-          const comm = computeSardarjiCommission(tons);
-          totalAllTimeNetProfit += l.profit - comm; // Deduct ₹100/t Sardarji commission
+          totalAllTimeNetProfit += l.profit - comm;
         }
       }
     });
@@ -95,12 +95,14 @@ export function HomeView({
       totalTonsSold,
       totalLoadsSold,
       totalAllTimeNetProfit,
+      totalAllTimeCommission,
     };
   }, [loads]);
 
   // Compute active period's stats dynamically from loads (plus overall pending cash balances)
   const periodMetrics = useMemo(() => {
     let salesBeforeGst = 0;
+    let salesWithGst = 0;
     let tonsSold = 0;
     let loadsSoldCount = 0;
     let grossProfitBeforeGst = 0;
@@ -143,6 +145,9 @@ export function HomeView({
         if (l.sale_amount) {
           salesBeforeGst += l.sale_amount;
         }
+        if (l.sale_total) {
+          salesWithGst += l.sale_total;
+        }
         if (l.tons_received) {
           tonsSold += l.tons_received;
         }
@@ -168,6 +173,7 @@ export function HomeView({
 
     return {
       salesBeforeGst,
+      salesWithGst,
       tonsSold,
       loadsSoldCount,
       grossProfitBeforeGst,
@@ -296,9 +302,9 @@ export function HomeView({
         </div>
       </div>
 
-      {/* Row 1: Top 4 Executive KPI Cards in Zoho Books / RazorpayX Style */}
+      {/* Row 1: Top 4 Executive P&L KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* 1. Gross Sales (Hero Card: Deep Navy with Teal Glow) */}
+        {/* 1. Total Sales (Hero Card: Deep Navy with Teal Glow) */}
         <div
           style={{ background: "linear-gradient(135deg, #0B2545 0%, #134E4A 100%)" }}
           className="relative overflow-hidden rounded-2xl p-5 text-white shadow-lg border border-slate-700/40 flex flex-col justify-between space-y-3"
@@ -308,7 +314,7 @@ export function HomeView({
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-teal-400 animate-pulse" />
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                  Gross Sales
+                  Total Sales
                 </span>
               </div>
               <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200 border border-white/10 whitespace-nowrap">
@@ -328,18 +334,65 @@ export function HomeView({
                 <span className="tabular-nums">{periodMetrics.loadsSoldCount} Loads Sold</span>
                 <span className="text-slate-400">•</span>
                 <span className="text-teal-200 font-bold tabular-nums">
-                  All-Time: {formatTons(allTimeStats.totalTonsSold)}
+                  With GST: {formatINR(periodMetrics.salesWithGst)}
                 </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* 2. Net Trading Profit (White card, after Sardarji Commission) */}
+        {/* 2. Gross Trading Margin (Before Commission) */}
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-card p-5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              Net Trading Profit
+              Gross Margin
+            </span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+              <TrendingUp className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="pt-1">
+            <p className="text-2xl font-black text-foreground tabular-nums">
+              {formatINR(periodMetrics.grossProfitBeforeGst)}
+            </p>
+            <span className="text-[11px] font-medium text-muted-foreground block pt-1">
+              Sale - Purchase - Freight ({periodMetrics.loadsSoldCount} bills)
+            </span>
+          </div>
+        </div>
+
+        {/* 3. Sardarji Commission Total (Dedicated Card) */}
+        <div className="rounded-2xl border border-amber-500/25 dark:border-amber-800/40 bg-card p-5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
+              Sardarji Total
+            </span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
+              <Scale className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="pt-1">
+            <p className="text-2xl font-black text-amber-700 dark:text-amber-400 tabular-nums">
+              {formatINR(periodMetrics.sardarjiCommission)}
+            </p>
+            <div className="flex flex-col gap-0.5 pt-0.5 text-[11px]">
+              <span className="text-muted-foreground font-medium tabular-nums">
+                {formatTons(periodMetrics.tonsSold)} × ₹100/ton
+              </span>
+              {activePeriod !== "all" && (
+                <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                  All-Time Sardarji Total: {formatINR(allTimeStats.totalAllTimeCommission)}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 4. Our Net Profit (Final Profit After Sardarji Commission) */}
+        <div className="rounded-2xl border border-emerald-500/30 dark:border-emerald-800/50 bg-card p-5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+              Our Net Profit
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
               <TrendingUp className="h-4 w-4" />
@@ -350,78 +403,83 @@ export function HomeView({
               {formatINR(periodMetrics.netProfitBeforeGst)}
             </p>
             <div className="flex flex-col gap-0.5 pt-0.5 text-[11px]">
-              <span className="text-muted-foreground font-medium">
-                Gross: {formatINR(periodMetrics.grossProfitBeforeGst)} · Comm: -
-                {formatINR(periodMetrics.sardarjiCommission)}
+              <span className="text-muted-foreground font-medium tabular-nums">
+                After -{formatINR(periodMetrics.sardarjiCommission)} Sardarji comm.
               </span>
-              <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300">
-                ₹100/ton Sardarji commission deducted
+              <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300 tabular-nums">
+                Avg:{" "}
+                {periodMetrics.tonsSold > 0
+                  ? `${formatINR(Math.round(periodMetrics.netProfitBeforeGst / periodMetrics.tonsSold))}/ton`
+                  : "₹0/ton"}
               </span>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* 3. Unsold Stock (White card, subtle blue indicator) */}
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-card p-5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              Unsold Inventory
-            </span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
-              <Package className="h-4 w-4" />
+      {/* Row 1b: Operations Bar (Unsold Stock & Weighbridge Shortage) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Unsold Stock */}
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-card px-5 py-4 shadow-2xs flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+              <Package className="h-5 w-5" />
+            </div>
+            <div>
+              <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                Unsold Inventory Stock
+              </span>
+              <span className="text-xs font-medium text-muted-foreground">
+                {unsoldStock && unsoldStock.unsold_loads > 0
+                  ? `${unsoldStock.unsold_loads} Loads in Stock`
+                  : "Zero unsold inventory"}
+              </span>
             </div>
           </div>
-          <div className="pt-1">
-            <p className="text-2xl font-black text-foreground tabular-nums">
-              {unsoldStock ? formatTons(unsoldStock.unsold_tons) : "0 t"}
-            </p>
-            <span className="text-[11px] font-semibold text-muted-foreground block pt-0.5">
-              {unsoldStock && unsoldStock.unsold_loads > 0
-                ? `${unsoldStock.unsold_loads} Loads in Stock`
-                : "Zero unsold inventory"}
-            </span>
-          </div>
+          <p className="text-xl font-black text-foreground tabular-nums">
+            {unsoldStock ? formatTons(unsoldStock.unsold_tons) : "0 t"}
+          </p>
         </div>
 
-        {/* 4. Weighbridge Shortage (White card, subtle amber indicator) */}
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-card p-5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <Scale className="h-4 w-4 text-amber-600" />
-              Weighbridge Shortage
-            </span>
-            <span
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                periodMetrics.kantaShortageTons > 0
-                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
-                  : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
-              }`}
-            >
-              {periodMetrics.kantaShortageTons > 0 ? "Shortage Loss" : "Exact Match"}
-            </span>
-          </div>
-          <div className="pt-1">
-            {periodMetrics.kantaShortageTons > 0 ? (
-              <>
-                <p className="text-2xl font-black text-destructive tabular-nums">
-                  -{formatINR(periodMetrics.kantaShortageLoss)}
-                </p>
-                <span className="text-[11px] font-semibold text-muted-foreground block pt-0.5 tabular-nums">
-                  Loss: {Math.round(periodMetrics.kantaShortageTons * 1000)} kg (
-                  {formatTons(periodMetrics.kantaShortageTons)})
+        {/* Weighbridge Shortage */}
+        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-card px-5 py-4 shadow-2xs flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
+              <Scale className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                  Weighbridge Shortage
                 </span>
-              </>
-            ) : (
-              <>
-                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                  0 kg Diff
-                </p>
-                <span className="text-[11px] font-semibold text-emerald-700/80 dark:text-emerald-400/80 block pt-0.5">
-                  100% Weight verification intact
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    periodMetrics.kantaShortageTons > 0
+                      ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
+                      : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
+                  }`}
+                >
+                  {periodMetrics.kantaShortageTons > 0 ? "Shortage Loss" : "Exact Match"}
                 </span>
-              </>
-            )}
+              </div>
+              <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                {periodMetrics.kantaShortageTons > 0
+                  ? `${Math.round(periodMetrics.kantaShortageTons * 1000)} kg (${formatTons(periodMetrics.kantaShortageTons)})`
+                  : "100% Weight verification intact"}
+              </span>
+            </div>
           </div>
+          <p
+            className={`text-xl font-black tabular-nums ${
+              periodMetrics.kantaShortageTons > 0
+                ? "text-destructive"
+                : "text-emerald-600 dark:text-emerald-400"
+            }`}
+          >
+            {periodMetrics.kantaShortageTons > 0
+              ? `-${formatINR(periodMetrics.kantaShortageLoss)}`
+              : "0 kg Diff"}
+          </p>
         </div>
       </div>
 
@@ -487,7 +545,7 @@ export function HomeView({
                     </div>
                     <p className="text-[11px] text-muted-foreground pt-0.5 font-medium tabular-nums">
                       {l.sale_date
-                        ? `${formatTons(l.tons_received)} delivered${
+                        ? `${formatDate(l.sale_date)} • ${formatTons(l.tons_received)} delivered${
                             l.shortage_tons && l.shortage_tons > 0.005
                               ? ` • ⚖️ -${Math.round(l.shortage_tons * 1000)}kg`
                               : ""
@@ -514,8 +572,8 @@ export function HomeView({
                           >
                             {net >= 0 ? `+${formatINR(net)}` : formatINR(net)}
                           </p>
-                          <span className="text-[10px] text-muted-foreground font-medium block">
-                            Net (-{formatINR(comm)} @ ₹100/t)
+                          <span className="text-[10px] text-muted-foreground font-medium block tabular-nums">
+                            Gross {formatINR(l.profit)} · Sardarji -{formatINR(comm)}
                           </span>
                         </>
                       );

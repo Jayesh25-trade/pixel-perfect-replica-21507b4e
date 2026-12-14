@@ -41,21 +41,25 @@ export function LoadsView({
   const allTimeLoadsStats = useMemo(() => {
     let totalTonsSold = 0;
     let totalLoadsSold = 0;
+    let totalGrossProfit = 0;
+    let totalSardarjiComm = 0;
     let totalNetProfit = 0;
 
     loads.forEach((l) => {
       if (l.sale_date) {
         const tons = l.tons_received ?? l.tons_bought ?? 0;
+        const comm = computeSardarjiCommission(tons);
         totalTonsSold += tons;
         totalLoadsSold += 1;
+        totalSardarjiComm += comm;
         if (l.profit !== null) {
-          const comm = computeSardarjiCommission(tons);
+          totalGrossProfit += l.profit;
           totalNetProfit += l.profit - comm; // Deduct ₹100/t Sardarji commission
         }
       }
     });
 
-    return { totalTonsSold, totalLoadsSold, totalNetProfit };
+    return { totalTonsSold, totalLoadsSold, totalGrossProfit, totalSardarjiComm, totalNetProfit };
   }, [loads]);
 
   const filteredLoads = useMemo(() => {
@@ -137,8 +141,8 @@ export function LoadsView({
         </div>
       )}
 
-      {/* All-Time Volume & Profit Overview */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {/* All-Time Volume, Sardarji Commission & Profit Overview */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-card p-4 shadow-2xs">
           <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">
             Total Tons Sold (All-Time)
@@ -151,15 +155,27 @@ export function LoadsView({
           </span>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-card p-4 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block">
-            Total Net Trading Profit
+        <div className="rounded-2xl border border-amber-500/25 dark:border-amber-800/40 bg-card p-4 shadow-2xs">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-amber-800 dark:text-amber-300 block">
+            Sardarji Total (₹100/t)
+          </span>
+          <p className="text-xl font-black text-amber-700 dark:text-amber-400 tabular-nums mt-0.5">
+            {formatINR(allTimeLoadsStats.totalSardarjiComm)}
+          </p>
+          <span className="text-[10px] text-muted-foreground font-medium tabular-nums">
+            {formatTons(allTimeLoadsStats.totalTonsSold)} × ₹100/ton
+          </span>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-500/25 dark:border-emerald-800/40 bg-card p-4 shadow-2xs">
+          <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-700 dark:text-emerald-400 block">
+            Our Net Trading Profit
           </span>
           <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
             {formatINR(allTimeLoadsStats.totalNetProfit)}
           </p>
-          <span className="text-[10px] text-muted-foreground font-medium">
-            After ₹100/ton Sardarji commission
+          <span className="text-[10px] text-muted-foreground font-medium tabular-nums">
+            Gross: {formatINR(allTimeLoadsStats.totalGrossProfit)}
           </span>
         </div>
 
