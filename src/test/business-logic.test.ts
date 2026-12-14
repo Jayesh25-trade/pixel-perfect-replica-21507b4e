@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   computeLoadFigures,
+  computeSardarjiCommission,
+  computeNetProfitAfterCommission,
   validatePaymentCap,
   formatINR,
   formatTons,
@@ -211,5 +213,20 @@ describe("Business Logic & Financial Formulas", () => {
 
     // Not overdue if dueDate is in the future
     expect(checkIsOverdue(50000, "2026-03-31", "2026-02-15")).toBe(false);
+  });
+
+  it("Computes Sardarji commission at ₹100/ton and net profit accurately", () => {
+    expect(computeSardarjiCommission(20)).toBe(2000);
+    expect(computeSardarjiCommission(30.42)).toBe(3042);
+    expect(computeSardarjiCommission(0)).toBe(0);
+    expect(computeSardarjiCommission(null)).toBe(0);
+
+    const net = computeNetProfitAfterCommission(25857, 30.42);
+    expect(net).toEqual({
+      grossProfit: 25857,
+      commission: 3042,
+      netProfit: 22815,
+    });
+    expect(computeNetProfitAfterCommission(null, 20)).toBeNull();
   });
 });

@@ -20,10 +20,18 @@ describe("Live Supabase RLS & Database Policy Verification", () => {
     let failureReason = "";
 
     try {
-      const { data, error } = await supabase.from("settings").select("id").limit(1);
+      const result = await Promise.race([
+        supabase.from("settings").select("id").limit(1),
+        new Promise<{ data: null; error: { code: string; message: string } }>((resolve) =>
+          setTimeout(
+            () => resolve({ data: null, error: { code: "TIMEOUT", message: "Request timed out" } }),
+            3500,
+          ),
+        ),
+      ]);
 
-      if (error) {
-        failureReason = `${error.code ?? "ERROR"}: ${error.message}`;
+      if (result.error) {
+        failureReason = `${result.error.code ?? "ERROR"}: ${result.error.message}`;
       } else {
         reachable = true;
       }

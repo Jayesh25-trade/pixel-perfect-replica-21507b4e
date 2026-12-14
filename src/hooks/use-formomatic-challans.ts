@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { FormomaticChallan } from "@/types/challan";
 import type { LoadDetail } from "./use-load-accounts";
@@ -26,16 +27,15 @@ export function findMatchingChallan(
 }
 
 export function useFormomaticChallans(existingLoads: LoadDetail[] = [], enabled = true) {
-  return useQuery({
-    queryKey: ["formomatic-challans", existingLoads.length],
+  const query = useQuery({
+    queryKey: ["formomatic-challans"],
     enabled,
-    queryFn: async (): Promise<EnrichedChallan[]> => {
+    queryFn: async (): Promise<FormomaticChallan[]> => {
       const response = await fetch(
         `${FORMOMATIC_SUPABASE_URL}/rest/v1/challans?select=*&order=created_at.desc`,
         {
           headers: {
             apikey: FORMOMATIC_ANON_KEY,
-            Authorization: `Bearer ${FORMOMATIC_ANON_KEY}`,
           },
         },
       );
@@ -48,33 +48,37 @@ export function useFormomaticChallans(existingLoads: LoadDetail[] = [], enabled 
 
       // STRICT FILTER: Only Aarav Traders bills (pc_no starts with AT, e.g. AT/4, AT/5).
       // STRICTLY EXCLUDE all Parth Fuel Corporation bills (PC/...) even if party name mentions Aarav.
-      const aaravRows = rows.filter((r) => {
+      return rows.filter((r) => {
         const pc = (r.pc_no ?? "").trim().toUpperCase();
         return pc.startsWith("AT");
-      });
-
-      // Match each challan to existing loads
-      return aaravRows.map((c) => {
-        const cTruckNorm = normalizeTruck(c.truck_no);
-        const matchedLoad = existingLoads.find((l) => {
-          const lTruckNorm = normalizeTruck(l.truck_number);
-          if (cTruckNorm && lTruckNorm === cTruckNorm) {
-            // Match if truck numbers match
-            return true;
-          }
-          return false;
-        });
-
-        return {
-          ...c,
-          isAaravTrader: true,
-          isConverted: Boolean(matchedLoad),
-          matchedLoad,
-        };
       });
     },
     staleTime: 60 * 1000,
     retry: 3,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
   });
+
+  // Reactively match challans against existing loads whenever loads change (e.g. truck number edit)
+  const enrichedData = useMemo<EnrichedChallan[]>(() => {
+    const aaravRows = query.data ?? [];
+    return aaravRows.map((c) => {
+      const cTruckNorm = normalizeTruck(c.truck_no);
+      const matchedLoad = existingLoads.find((l) => {
+        const lTruckNorm = normalizeTruck(l.truck_number);
+        return Boolean(cTruckNorm && lTruckNorm === cTruckNorm);
+      });
+
+      return {
+        ...c,
+        isAaravTrader: true,
+        isConverted: Boolean(matchedLoad),
+        matchedLoad,
+      };
+    });
+  }, [query.data, existingLoads]);
+
+  return {
+    ...query,
+    data: enrichedData,
+  };
 }

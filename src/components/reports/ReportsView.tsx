@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import type { MonthlyReport, UnsoldStock, LoadDetail } from "@/hooks/use-load-accounts";
-import { formatINR, formatTons } from "@/lib/calculations";
+import { formatINR, formatTons, computeSardarjiCommission } from "@/lib/calculations";
 import { exportLoadsToExcel, exportLoadsToPdf } from "@/utils/exportCaReports";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
@@ -84,13 +84,18 @@ export function ReportsView({
     };
   }, [filteredReports]);
 
-  // Chart data reversed for chronological left-to-right display
+  // Chart data reversed for chronological left-to-right display (Net Profit after ₹100/t Sardarji commission)
   const chartData = useMemo(() => {
-    return [...filteredReports].reverse().map((r) => ({
-      month: r.sale_month,
-      profit: r.profit,
-      sales: r.sale_amount,
-    }));
+    return [...filteredReports].reverse().map((r) => {
+      const commission = computeSardarjiCommission(r.tons_sold);
+      const netProfit = Math.round((r.profit - commission) * 100) / 100;
+      return {
+        month: r.sale_month,
+        profit: netProfit,
+        grossProfit: r.profit,
+        sales: r.sale_amount,
+      };
+    });
   }, [filteredReports]);
 
   // Export handlers
@@ -228,15 +233,16 @@ export function ReportsView({
               After -₹100/t comm.
             </span>
           </div>
-          <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-            {formatINR(totals.profit - totals.tonsSold * 100)}
+          <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+            {formatINR(totals.profit - computeSardarjiCommission(totals.tonsSold))}
           </p>
           <div className="flex items-center justify-between text-[10px] text-muted-foreground font-medium">
             <span>
               {totals.loadsCount} loads · {formatTons(totals.tonsSold)} sold
             </span>
             <span>
-              Gross: {formatINR(totals.profit)} · Comm: -{formatINR(totals.tonsSold * 100)}
+              Gross: {formatINR(totals.profit)} · Comm: -
+              {formatINR(computeSardarjiCommission(totals.tonsSold))}
             </span>
           </div>
         </div>
@@ -308,7 +314,7 @@ export function ReportsView({
                 <XAxis dataKey="month" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 10 }} />
                 <Tooltip
-                  formatter={(val: unknown) => [formatINR(Number(val) || 0), "Profit"]}
+                  formatter={(val: unknown) => [formatINR(Number(val) || 0), "Net Profit"]}
                   contentStyle={{
                     backgroundColor: "var(--color-card)",
                     borderColor: "var(--color-border)",
@@ -346,8 +352,10 @@ export function ReportsView({
                   <th className="px-3 py-2.5 whitespace-nowrap">Purchase</th>
                   <th className="px-3 py-2.5 whitespace-nowrap">Freight</th>
                   <th className="px-3 py-2.5 whitespace-nowrap">Sale</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">Gross Margin</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">Comm. (₹100/t)</th>
                   <th className="px-3 py-2.5 whitespace-nowrap font-bold text-foreground">
-                    Profit
+                    Net Profit
                   </th>
                   <th className="px-3 py-2.5 whitespace-nowrap">GST Paid</th>
                   <th className="px-3 py-2.5 whitespace-nowrap">GST Coll.</th>
@@ -356,52 +364,82 @@ export function ReportsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredReports.map((r) => (
-                  <tr key={r.sale_month} className="hover:bg-muted/20">
-                    <td className="px-3 py-2.5 font-bold whitespace-nowrap">{r.sale_month}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{r.loads_count}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{formatTons(r.tons_bought)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{formatTons(r.tons_sold)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-amber-600 font-semibold">
-                      {formatTons(r.shortage_tons)}
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      {formatINR(r.purchase_amount)}
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{formatINR(r.freight_amount)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{formatINR(r.sale_amount)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400">
-                      {formatINR(r.profit)}
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{formatINR(r.gst_paid)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{formatINR(r.gst_collected)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap font-semibold">
-                      {formatINR(r.net_gst)}
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleExportMonthExcel(r.sale_month)}
-                          className="h-7 px-2 text-[11px] font-bold gap-1 rounded-lg border-slate-200 dark:border-slate-800"
-                        >
-                          <FileSpreadsheet className="h-3 w-3 text-emerald-600" /> Excel
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => handleExportMonthPdf(r.sale_month)}
-                          className="h-7 px-2 text-[11px] font-bold gap-1 rounded-lg"
-                        >
-                          <FileDown className="h-3 w-3 text-primary" /> PDF
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {filteredReports.map((r) => {
+                  const comm = computeSardarjiCommission(r.tons_sold);
+                  const netProfit = Math.round((r.profit - comm) * 100) / 100;
+                  return (
+                    <tr key={r.sale_month} className="hover:bg-muted/20">
+                      <td className="px-3 py-2.5 font-bold whitespace-nowrap">{r.sale_month}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">
+                        {r.loads_count}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">
+                        {formatTons(r.tons_bought)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">
+                        {formatTons(r.tons_sold)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-amber-600 font-semibold tabular-nums">
+                        {formatTons(r.shortage_tons)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">
+                        {formatINR(r.purchase_amount)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">
+                        {formatINR(r.freight_amount)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">
+                        {formatINR(r.sale_amount)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground tabular-nums">
+                        {formatINR(r.profit)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-amber-700 dark:text-amber-400 tabular-nums">
+                        -{formatINR(comm)}
+                      </td>
+                      <td
+                        className={`px-3 py-2.5 whitespace-nowrap font-bold tabular-nums ${
+                          netProfit >= 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-destructive"
+                        }`}
+                      >
+                        {formatINR(netProfit)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">
+                        {formatINR(r.gst_paid)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">
+                        {formatINR(r.gst_collected)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap font-semibold tabular-nums">
+                        {formatINR(r.net_gst)}
+                      </td>
+                      <td className="px-3 py-2.5 whitespace-nowrap text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleExportMonthExcel(r.sale_month)}
+                            className="h-7 px-2 text-[11px] font-bold gap-1 rounded-lg border-slate-200 dark:border-slate-800"
+                          >
+                            <FileSpreadsheet className="h-3 w-3 text-emerald-600" /> Excel
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => handleExportMonthPdf(r.sale_month)}
+                            className="h-7 px-2 text-[11px] font-bold gap-1 rounded-lg"
+                          >
+                            <FileDown className="h-3 w-3 text-primary" /> PDF
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

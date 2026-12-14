@@ -849,7 +849,8 @@ export function NewLoadWizard({
               </p>
               {liveCalc.profit !== null && (
                 <span className="text-[9px] text-muted-foreground block font-medium">
-                  Gross: {formatINR(liveCalc.profit)} - Comm: {formatINR(liveCalc.sardarji_commission ?? 0)}
+                  Gross: {formatINR(liveCalc.profit)} - Comm:{" "}
+                  {formatINR(liveCalc.sardarji_commission ?? 0)}
                 </span>
               )}
             </div>

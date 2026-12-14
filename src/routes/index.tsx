@@ -319,6 +319,7 @@ function AppIndex() {
           }}
           load={editingLoad}
           parties={parties}
+          settings={settings}
           onUpdateLoad={async (id, updates) => {
             await updateLoad({ id, updates });
           }}

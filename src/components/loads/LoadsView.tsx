@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import type { LoadDetail } from "@/hooks/use-load-accounts";
-import { formatINR, formatTons, formatDate } from "@/lib/calculations";
+import { formatINR, formatTons, formatDate, computeSardarjiCommission } from "@/lib/calculations";
 import { type EnrichedChallan, findMatchingChallan } from "@/hooks/use-formomatic-challans";
 
 interface LoadsViewProps {
@@ -49,7 +49,7 @@ export function LoadsView({
         totalTonsSold += tons;
         totalLoadsSold += 1;
         if (l.profit !== null) {
-          const comm = Math.round(tons * 100 * 100) / 100;
+          const comm = computeSardarjiCommission(tons);
           totalNetProfit += l.profit - comm; // Deduct ₹100/t Sardarji commission
         }
       }
@@ -296,27 +296,28 @@ export function LoadsView({
                   </div>
 
                   <div className="text-right">
-                    {l.profit !== null && (() => {
-                      const tons = l.tons_received ?? l.tons_bought ?? 0;
-                      const comm = Math.round(tons * 100 * 100) / 100;
-                      const net = l.profit - comm;
-                      return (
-                        <>
-                          <span
-                            className={`text-sm font-black tabular-nums ${
-                              net >= 0
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-destructive"
-                            }`}
-                          >
-                            {net >= 0 ? `+${formatINR(net)}` : formatINR(net)}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground block font-medium">
-                            Net (-{formatINR(comm)} @ ₹100/t)
-                          </span>
-                        </>
-                      );
-                    })()}
+                    {l.profit !== null &&
+                      (() => {
+                        const tons = l.tons_received ?? l.tons_bought ?? 0;
+                        const comm = computeSardarjiCommission(tons);
+                        const net = l.profit - comm;
+                        return (
+                          <>
+                            <span
+                              className={`text-sm font-black tabular-nums ${
+                                net >= 0
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-destructive"
+                              }`}
+                            >
+                              {net >= 0 ? `+${formatINR(net)}` : formatINR(net)}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground block font-medium">
+                              Net (-{formatINR(comm)} @ ₹100/t)
+                            </span>
+                          </>
+                        );
+                      })()}
                     {l.profit === null && (
                       <span className="text-sm font-black text-muted-foreground">Unsold</span>
                     )}

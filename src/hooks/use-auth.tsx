@@ -10,33 +10,38 @@ const AARAV_AUTH_CACHE_KEY = "aarav_traders_verified_member_id";
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [authStatus, setAuthStatus] = useState<AuthStatus>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cachedMemberId = localStorage.getItem(AARAV_AUTH_CACHE_KEY);
-        if (cachedMemberId) return "authorized";
-      } catch {
-        // ignore
-      }
-    }
-    return "loading";
-  });
-  const [isFirmMember, setIsFirmMember] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        return Boolean(localStorage.getItem(AARAV_AUTH_CACHE_KEY));
-      } catch {
-        // ignore
-      }
-    }
-    return false;
-  });
+  // Keep initial SSR & client hydration state identical ("loading") to avoid React hydration mismatches,
+  // and guarantee supabase.auth.getSession() resolves/refreshes the JWT before enabling data queries.
+  const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
+  const [isFirmMember, setIsFirmMember] = useState<boolean>(false);
 
   useEffect(() => {
     let mounted = true;
+    let verifiedUserId: string | null = null;
 
-    async function checkUserMembership(currentUser: User | null) {
+    async function verifyMembershipWithRetry(userId: string) {
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { data, error } = await supabase
+          .from("firm_members")
+          .select("id, role")
+          .eq("user_id", userId)
+          .maybeSingle();
+
+        if (!error) {
+          return { data, error: null };
+        }
+        lastError = error;
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        }
+      }
+      return { data: null, error: lastError };
+    }
+
+    async function checkUserMembership(currentUser: User | null, isTokenRefresh = false) {
       if (!currentUser) {
+        verifiedUserId = null;
         if (mounted) {
           try {
             localStorage.removeItem(AARAV_AUTH_CACHE_KEY);
@@ -51,7 +56,14 @@ export function useAuth() {
         return;
       }
 
+      // Skip redundant re-checks on silent token refresh for an already-verified partner
+      if (isTokenRefresh && verifiedUserId === currentUser.id) {
+        if (mounted) setUser(currentUser);
+        return;
+      }
+
       // Check for locally cached authorized partner status for instant, permanent session resume
+      // (Safe because getSession() has already resolved & refreshed the JWT token)
       let hasCachedAuth = false;
       try {
         hasCachedAuth = localStorage.getItem(AARAV_AUTH_CACHE_KEY) === currentUser.id;
@@ -60,18 +72,14 @@ export function useAuth() {
       }
 
       if (hasCachedAuth && mounted) {
+        verifiedUserId = currentUser.id;
         setUser(currentUser);
         setIsFirmMember(true);
         setAuthStatus("authorized");
       }
 
       try {
-        // Query firm_members to check if user's ID is whitelisted
-        const { data, error } = await supabase
-          .from("firm_members")
-          .select("id, role")
-          .eq("user_id", currentUser.id)
-          .maybeSingle();
+        const { data, error } = await verifyMembershipWithRetry(currentUser.id);
 
         if (error) {
           // Network issue or offline: if user was previously authorized, keep them authorized
@@ -82,6 +90,7 @@ export function useAuth() {
             return;
           }
           if (mounted) {
+            verifiedUserId = null;
             setUser(currentUser);
             setIsFirmMember(false);
             setAuthStatus("unauthorized");
@@ -91,6 +100,7 @@ export function useAuth() {
 
         if (!data) {
           // Explicitly not a firm member in database
+          verifiedUserId = null;
           try {
             localStorage.removeItem(AARAV_AUTH_CACHE_KEY);
           } catch {
@@ -103,6 +113,7 @@ export function useAuth() {
           }
         } else {
           // User is verified authorized partner
+          verifiedUserId = currentUser.id;
           try {
             localStorage.setItem(AARAV_AUTH_CACHE_KEY, currentUser.id);
           } catch {
@@ -121,6 +132,7 @@ export function useAuth() {
           setIsFirmMember(true);
           setAuthStatus("authorized");
         } else if (mounted) {
+          verifiedUserId = null;
           setUser(currentUser);
           setIsFirmMember(false);
           setAuthStatus("unauthorized");
@@ -129,19 +141,28 @@ export function useAuth() {
     }
 
     // 1. Initial Session Check (stays signed in via persistent session)
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!mounted) return;
-      setSession(session);
-      checkUserMembership(session?.user ?? null);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data: { session: initialSession } }) => {
+        if (!mounted) return;
+        setSession(initialSession);
+        checkUserMembership(initialSession?.user ?? null);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setSession(null);
+        setUser(null);
+        setIsFirmMember(false);
+        setAuthStatus("unauthenticated");
+      });
 
     // 2. Auth State Change Listener
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
-      setSession(session);
-      checkUserMembership(session?.user ?? null);
+      setSession(nextSession);
+      checkUserMembership(nextSession?.user ?? null, event === "TOKEN_REFRESHED");
     });
 
     return () => {

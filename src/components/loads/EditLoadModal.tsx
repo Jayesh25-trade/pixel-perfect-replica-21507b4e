@@ -11,9 +11,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { LoadDetail, Party } from "@/hooks/use-load-accounts";
+import type { LoadDetail, Party, Settings } from "@/hooks/use-load-accounts";
 import type { TablesInsert } from "@/integrations/supabase/types";
-import { formatINR, formatTons } from "@/lib/calculations";
+import { formatINR, formatTons, computeSardarjiCommission } from "@/lib/calculations";
 import { Truck, Save, AlertCircle } from "lucide-react";
 
 interface EditLoadModalProps {
@@ -21,6 +21,7 @@ interface EditLoadModalProps {
   onOpenChange: (open: boolean) => void;
   load: LoadDetail | null;
   parties: Party[];
+  settings?: Settings | undefined;
   onUpdateLoad: (id: string, updates: Partial<TablesInsert<"loads">>) => Promise<void>;
 }
 
@@ -29,6 +30,7 @@ export function EditLoadModal({
   onOpenChange,
   load,
   parties,
+  settings,
   onUpdateLoad,
 }: EditLoadModalProps) {
   const [loadDate, setLoadDate] = useState("");
@@ -91,8 +93,14 @@ export function EditLoadModal({
     const tr = parseFloat(tonsReceived) || 0;
     const sr = parseFloat(saleRate) || 0;
 
-    const gstRate = material === "coal" ? 18 : 5;
-    const tcsRate = material === "coal" ? 2 : 0;
+    const gstRate =
+      material === "coal"
+        ? (settings?.gst_rate_coal ?? (load?.material === "coal" ? load.gst_rate : 18))
+        : (settings?.gst_rate_briquette ?? (load?.material === "briquette" ? load.gst_rate : 5));
+    const tcsRate =
+      material === "coal"
+        ? (settings?.tcs_rate_purchase ?? (load?.material === "coal" ? load.tcs_rate : 2))
+        : 0;
 
     const purchaseAmount = Math.round(tb * br * 100) / 100;
     const purchaseGst = Math.round(purchaseAmount * (gstRate / 100) * 100) / 100;
@@ -120,7 +128,7 @@ export function EditLoadModal({
       profit = Math.round((saleAmount - purchaseAmount - freightTotal) * 100) / 100;
       profitPerTon = Math.round((profit / tr) * 100) / 100;
       // Sardarji commission is ₹100 per ton on sold weight (e.g. 20 t -> ₹2,000)
-      sardarjiComm = Math.round(tr * 100 * 100) / 100;
+      sardarjiComm = computeSardarjiCommission(tr);
       netProfit = Math.round((profit - sardarjiComm) * 100) / 100;
       netProfitPerTon = Math.round((netProfit / tr) * 100) / 100;
     }
@@ -142,7 +150,18 @@ export function EditLoadModal({
       netProfit,
       netProfitPerTon,
     };
-  }, [tonsBought, buyRate, tonsLoaded, freightRate, tonsReceived, saleRate, material, isSold]);
+  }, [
+    tonsBought,
+    buyRate,
+    tonsLoaded,
+    freightRate,
+    tonsReceived,
+    saleRate,
+    material,
+    isSold,
+    settings,
+    load,
+  ]);
 
   if (!load) return null;
 
@@ -613,7 +632,9 @@ export function EditLoadModal({
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Sardarji Commission ({formatTons(parseFloat(tonsReceived) || 0)} @ ₹100/t):</span>
+                    <span>
+                      Sardarji Commission ({formatTons(parseFloat(tonsReceived) || 0)} @ ₹100/t):
+                    </span>
                     <span className="font-semibold text-amber-600 dark:text-amber-400">
                       -{formatINR(preview.sardarjiComm)}
                     </span>

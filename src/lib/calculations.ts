@@ -26,6 +26,33 @@ export interface LoadInput {
 export const SARDARJI_COMMISSION_PER_TON = 100;
 export const SARDARJI_COMMISSION_PER_LOAD = 100; // backwards compatibility alias
 
+/**
+ * Computes Sardarji commission at ₹100 per ton on sold tonnage.
+ * Example: 20 tons -> ₹2,000; 30.42 tons -> ₹3,042.
+ */
+export function computeSardarjiCommission(tonsSold: number | null | undefined): number {
+  if (!tonsSold || tonsSold <= 0 || isNaN(tonsSold)) return 0;
+  return round2(tonsSold * SARDARJI_COMMISSION_PER_TON);
+}
+
+/**
+ * Computes final net profit after deducting ₹100/ton Sardarji commission.
+ */
+export function computeNetProfitAfterCommission(
+  grossProfit: number | null | undefined,
+  tonsSold: number | null | undefined,
+): { grossProfit: number; commission: number; netProfit: number } | null {
+  if (grossProfit === null || grossProfit === undefined || isNaN(grossProfit)) {
+    return null;
+  }
+  const commission = computeSardarjiCommission(tonsSold);
+  return {
+    grossProfit: round2(grossProfit),
+    commission,
+    netProfit: round2(grossProfit - commission),
+  };
+}
+
 export interface LoadCalculations {
   purchase_amount: number;
   purchase_gst: number;
@@ -109,7 +136,7 @@ export function computeLoadFigures(
 
     // Sardarji Commission is ₹100 per ton on sold weight (e.g. 20 t -> ₹2,000)
     const soldTons = load.tons_received ?? load.tons_bought ?? 0;
-    sardarji_commission = round2(soldTons * SARDARJI_COMMISSION_PER_TON);
+    sardarji_commission = computeSardarjiCommission(soldTons);
     net_profit = round2(profit - sardarji_commission);
     net_profit_per_ton = load.tons_received > 0 ? round2(net_profit / load.tons_received) : null;
   }
