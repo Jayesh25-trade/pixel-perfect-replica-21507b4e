@@ -1,6 +1,5 @@
-# Aarav Traders – Load Accounts
+# Aarav Traders UI refresh
 
-- [x] Show paired Home/New Load previews for all three requested styles; get the user's selection.
-- [ ] Build the selected accounting app, Supabase access, and requested data/report flows.
-- [ ] Add offline recovery and installable PWA support.
-- [ ] Verify calculations, core app flow, responsive screens, and preview build.
+- [ ] Apply a polished, consistent visual system across the app shell and all business screens without changing accounting behavior.
+- [ ] Refine the home, loads, parties, challans, reports, settings, and sign-in layouts for phone and desktop use.
+- [ ] Verify the main screens at phone and desktop sizes, review diagnostics, and run relevant existing tests.
