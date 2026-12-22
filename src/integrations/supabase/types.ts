@@ -302,6 +302,40 @@ export type Database = {
           },
         ]
       }
+      sardarji_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          deleted_at: string | null
+          id: string
+          mode: Database["public"]["Enums"]["payment_mode"]
+          note: string | null
+          payment_date: string
+          reference: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          mode?: Database["public"]["Enums"]["payment_mode"]
+          note?: string | null
+          payment_date?: string
+          reference?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          mode?: Database["public"]["Enums"]["payment_mode"]
+          note?: string | null
+          payment_date?: string
+          reference?: string | null
+        }
+        Relationships: []
+      }
       settings: {
         Row: {
           default_credit_days: number
@@ -473,7 +507,7 @@ export type Database = {
       is_firm_member: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
-      [_ in never]: never
+      payment_mode: "Bank" | "UPI" | "Cash" | "Cheque"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -600,6 +634,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      payment_mode: ["Bank", "UPI", "Cash", "Cheque"],
+    },
   },
 } as const
