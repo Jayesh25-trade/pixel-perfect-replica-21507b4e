@@ -10,6 +10,7 @@ import {
   type PaymentKind,
   type PaymentMode,
 } from "@/lib/calculations";
+import { getSardarjiPayments, SARDARJI_PAYMENTS_STORAGE_KEY } from "@/lib/sardarji-commission";
 
 type NonNullableFields<T> = {
   [K in keyof T]: NonNullable<T[K]>;
@@ -92,6 +93,8 @@ export type Payment = Omit<Tables<"payments">, "kind" | "mode"> & {
   kind: PaymentKind;
   mode: PaymentMode;
 };
+export type SardarjiPaymentMode = Tables<"sardarji_payments">["mode"];
+export type SardarjiPaymentRecord = Tables<"sardarji_payments">;
 export type Settings = Tables<"settings">;
 export type AuditLog = Tables<"audit_logs">;
 
@@ -266,6 +269,57 @@ export function useLoadAccounts(options?: { enabled?: boolean }) {
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
   });
 
+  // 7c. Shared Sardarji Commission Payments Query (Synced across all firm partners)
+  const sardarjiPaymentsQuery = useQuery({
+    queryKey: ["sardarji_payments"],
+    enabled: isEnabled,
+    queryFn: async (): Promise<SardarjiPaymentRecord[]> => {
+      await ensureSessionReady();
+      const { data, error } = await supabase
+        .from("sardarji_payments")
+        .select("*")
+        .is("deleted_at", null)
+        .order("payment_date", { ascending: false })
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+      return (data as unknown as SardarjiPaymentRecord[]) ?? [];
+    },
+    staleTime: 30 * 1000,
+    retry: 3,
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
+  });
+
+  // One-time safe migration of any pre-existing localStorage Sardarji payments to Supabase
+  useEffect(() => {
+    if (!isEnabled || !sardarjiPaymentsQuery.isSuccess || typeof window === "undefined") return;
+    const localList = getSardarjiPayments();
+    if (localList.length === 0) return;
+
+    localStorage.removeItem(SARDARJI_PAYMENTS_STORAGE_KEY);
+    Promise.all(
+      localList.map((item) =>
+        supabase.from("sardarji_payments").insert({
+          amount: item.amount,
+          payment_date: item.payment_date,
+          mode: item.mode,
+          reference: item.reference ?? null,
+        }),
+      ),
+    )
+      .then((results) => {
+        const hasError = results.some((r) => r.error);
+        if (hasError) {
+          localStorage.setItem(SARDARJI_PAYMENTS_STORAGE_KEY, JSON.stringify(localList));
+        } else {
+          queryClient.invalidateQueries({ queryKey: ["sardarji_payments"] });
+        }
+      })
+      .catch(() => {
+        localStorage.setItem(SARDARJI_PAYMENTS_STORAGE_KEY, JSON.stringify(localList));
+      });
+  }, [isEnabled, sardarjiPaymentsQuery.isSuccess, queryClient]);
+
   // 8. Realtime Subscriptions for Multi-Partner Instant Sync
   useEffect(() => {
     if (!isEnabled) return;
@@ -285,6 +339,9 @@ export function useLoadAccounts(options?: { enabled?: boolean }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "parties" }, () => {
         queryClient.invalidateQueries({ queryKey: ["parties"] });
         queryClient.invalidateQueries({ queryKey: ["party_balances"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "sardarji_payments" }, () => {
+        queryClient.invalidateQueries({ queryKey: ["sardarji_payments"] });
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "settings" }, () => {
         queryClient.invalidateQueries({ queryKey: ["settings"] });
@@ -571,6 +628,100 @@ export function useLoadAccounts(options?: { enabled?: boolean }) {
     },
   });
 
+  // Create Sardarji Commission Payment Mutation
+  const createSardarjiPaymentMutation = useMutation({
+    mutationFn: async (input: {
+      amount: number;
+      payment_date: string;
+      mode: SardarjiPaymentMode;
+      reference?: string | null | undefined;
+      note?: string | null | undefined;
+    }) => {
+      if (input.amount <= 0) throw new Error("Amount must be greater than 0");
+      const { data, error } = await supabase
+        .from("sardarji_payments")
+        .insert({
+          amount: Math.round(input.amount * 100) / 100,
+          payment_date: input.payment_date,
+          mode: input.mode,
+          reference: input.reference?.trim() || null,
+          note: input.note?.trim() || null,
+        })
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sardarji_payments"] });
+      queryClient.invalidateQueries({ queryKey: ["audit_logs"] });
+      toast.success("Payment to Sardarji saved and added to Total Investment.");
+    },
+    onError: (err: Error) => {
+      toast.error(`Failed to save Sardarji payment: ${err.message}`);
+    },
+  });
+
+  // Update Sardarji Commission Payment Mutation
+  const updateSardarjiPaymentMutation = useMutation({
+    mutationFn: async ({
+      id,
+      updates,
+    }: {
+      id: string;
+      updates: {
+        amount: number;
+        payment_date: string;
+        mode: SardarjiPaymentMode;
+        reference?: string | null | undefined;
+        note?: string | null | undefined;
+      };
+    }) => {
+      if (updates.amount <= 0) throw new Error("Amount must be greater than 0");
+      const { data, error } = await supabase
+        .from("sardarji_payments")
+        .update({
+          amount: Math.round(updates.amount * 100) / 100,
+          payment_date: updates.payment_date,
+          mode: updates.mode,
+          reference: updates.reference?.trim() || null,
+          note: updates.note?.trim() || null,
+        })
+        .eq("id", id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sardarji_payments"] });
+      queryClient.invalidateQueries({ queryKey: ["audit_logs"] });
+      toast.success("Sardarji payment updated.");
+    },
+    onError: (err: Error) => {
+      toast.error(`Failed to update Sardarji payment: ${err.message}`);
+    },
+  });
+
+  // Soft-Delete Sardarji Commission Payment Mutation
+  const deleteSardarjiPaymentMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from("sardarji_payments")
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sardarji_payments"] });
+      queryClient.invalidateQueries({ queryKey: ["audit_logs"] });
+      toast.success("Sardarji payment removed.");
+    },
+    onError: (err: Error) => {
+      toast.error(`Failed to remove Sardarji payment: ${err.message}`);
+    },
+  });
+
   // Update Settings Mutation
   const updateSettingsMutation = useMutation({
     mutationFn: async (updates: Partial<TablesInsert<"settings">>) => {
@@ -617,6 +768,9 @@ export function useLoadAccounts(options?: { enabled?: boolean }) {
     payments: paymentsQuery.data ?? [],
     isLoadingPayments: paymentsQuery.isLoading,
     errorPayments: paymentsQuery.error,
+    sardarjiPayments: sardarjiPaymentsQuery.data ?? [],
+    isLoadingSardarjiPayments: sardarjiPaymentsQuery.isLoading,
+    errorSardarjiPayments: sardarjiPaymentsQuery.error,
     monthlyReports: monthlyReportsQuery.data ?? [],
     isLoadingMonthlyReports: monthlyReportsQuery.isLoading,
     errorMonthlyReports: monthlyReportsQuery.error,
@@ -642,6 +796,12 @@ export function useLoadAccounts(options?: { enabled?: boolean }) {
     isUpdatingPayment: updatePaymentMutation.isPending,
     deletePayment: deletePaymentMutation.mutateAsync,
     isDeletingPayment: deletePaymentMutation.isPending,
+    createSardarjiPayment: createSardarjiPaymentMutation.mutateAsync,
+    isCreatingSardarjiPayment: createSardarjiPaymentMutation.isPending,
+    updateSardarjiPayment: updateSardarjiPaymentMutation.mutateAsync,
+    isUpdatingSardarjiPayment: updateSardarjiPaymentMutation.isPending,
+    deleteSardarjiPayment: deleteSardarjiPaymentMutation.mutateAsync,
+    isDeletingSardarjiPayment: deleteSardarjiPaymentMutation.isPending,
     updateSettings: updateSettingsMutation.mutateAsync,
   };
 }

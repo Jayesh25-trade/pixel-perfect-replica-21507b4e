@@ -1,21 +1,19 @@
 import { useState, useMemo } from "react";
 import { AlertCircle, Edit, Trash2, Scale } from "lucide-react";
-import { toast } from "sonner";
 import { FullScreenPage } from "@/components/common/FullScreenPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type { LoadDetail } from "@/hooks/use-load-accounts";
+import type {
+  LoadDetail,
+  SardarjiPaymentMode,
+  SardarjiPaymentRecord,
+} from "@/hooks/use-load-accounts";
 import {
-  addSardarjiPayment,
   computeCommissionForDate,
-  deleteSardarjiPayment,
   getSardarjiRateForDate,
-  updateSardarjiPayment,
   useCommissionRules,
-  useSardarjiPayments,
-  type SardarjiPayment,
 } from "@/lib/sardarji-commission";
 import { formatDateUI, formatINR2, formatINRWhole, formatTons2 } from "@/lib/formatters";
 
@@ -23,11 +21,39 @@ interface SardarjiPaymentsPageProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   loads: LoadDetail[];
+  sardarjiPayments: SardarjiPaymentRecord[];
+  onAddPayment?:
+    | ((data: {
+        amount: number;
+        payment_date: string;
+        mode: SardarjiPaymentMode;
+        reference?: string | null | undefined;
+      }) => Promise<unknown>)
+    | undefined;
+  onUpdatePayment?:
+    | ((params: {
+        id: string;
+        updates: {
+          amount: number;
+          payment_date: string;
+          mode: SardarjiPaymentMode;
+          reference?: string | null | undefined;
+        };
+      }) => Promise<unknown>)
+    | undefined;
+  onDeletePayment?: ((id: string) => Promise<unknown>) | undefined;
 }
 
-export function SardarjiPaymentsPage({ open, onOpenChange, loads }: SardarjiPaymentsPageProps) {
+export function SardarjiPaymentsPage({
+  open,
+  onOpenChange,
+  loads,
+  sardarjiPayments,
+  onAddPayment,
+  onUpdatePayment,
+  onDeletePayment,
+}: SardarjiPaymentsPageProps) {
   const commissionRules = useCommissionRules();
-  const sardarjiPayments = useSardarjiPayments();
 
   const todayIso = new Date().toISOString().split("T")[0]!;
   const currentRate = getSardarjiRateForDate(todayIso, commissionRules);
@@ -35,10 +61,12 @@ export function SardarjiPaymentsPage({ open, onOpenChange, loads }: SardarjiPaym
   const [editingId, setEditingId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(todayIso);
-  const [mode, setMode] = useState<"UPI" | "Cash" | "Cheque">("UPI");
+  const [mode, setMode] = useState<SardarjiPaymentMode>("UPI");
   const [reference, setReference] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const { totalCommission, totalTonsSold, totalPaid, pendingAmount } = useMemo(() => {
     let earned = 0;
@@ -68,7 +96,7 @@ export function SardarjiPaymentsPage({ open, onOpenChange, loads }: SardarjiPaym
     setErrorMsg(null);
   };
 
-  const handleStartEdit = (p: SardarjiPayment) => {
+  const handleStartEdit = (p: SardarjiPaymentRecord) => {
     setEditingId(p.id);
     setAmount(String(p.amount));
     setPaymentDate(p.payment_date);
@@ -77,7 +105,7 @@ export function SardarjiPaymentsPage({ open, onOpenChange, loads }: SardarjiPaym
     setErrorMsg(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -91,32 +119,44 @@ export function SardarjiPaymentsPage({ open, onOpenChange, loads }: SardarjiPaym
       return;
     }
 
-    if (editingId) {
-      updateSardarjiPayment(editingId, {
-        amount: amt,
-        payment_date: paymentDate,
-        mode,
-        reference: reference.trim() || undefined,
-      });
-      toast.success("Sardarji payment updated.");
-    } else {
-      addSardarjiPayment({
-        amount: amt,
-        payment_date: paymentDate,
-        mode,
-        reference: reference.trim() || undefined,
-      });
-      toast.success("Payment to Sardarji recorded and added to Total Investment.");
+    try {
+      setSaving(true);
+      if (editingId && onUpdatePayment) {
+        await onUpdatePayment({
+          id: editingId,
+          updates: {
+            amount: amt,
+            payment_date: paymentDate,
+            mode,
+            reference: reference.trim() || null,
+          },
+        });
+      } else if (!editingId && onAddPayment) {
+        await onAddPayment({
+          amount: amt,
+          payment_date: paymentDate,
+          mode,
+          reference: reference.trim() || null,
+        });
+      }
+      resetForm();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not save payment. Please try again.");
+    } finally {
+      setSaving(false);
     }
-    resetForm();
   };
 
-  const handleConfirmDelete = () => {
-    if (!deleteTargetId) return;
-    deleteSardarjiPayment(deleteTargetId);
-    if (editingId === deleteTargetId) resetForm();
-    setDeleteTargetId(null);
-    toast.success("Sardarji payment removed.");
+  const handleConfirmDelete = async () => {
+    if (!deleteTargetId || !onDeletePayment) return;
+    try {
+      setDeleting(true);
+      await onDeletePayment(deleteTargetId);
+      if (editingId === deleteTargetId) resetForm();
+      setDeleteTargetId(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (!open) return null;
@@ -243,8 +283,8 @@ export function SardarjiPaymentsPage({ open, onOpenChange, loads }: SardarjiPaym
 
             <div className="space-y-1.5">
               <Label className="text-sm font-semibold">Payment Mode</Label>
-              <div className="grid grid-cols-3 gap-2">
-                {(["UPI", "Cash", "Cheque"] as const).map((m) => (
+              <div className="grid grid-cols-4 gap-2">
+                {(["Bank", "UPI", "Cash", "Cheque"] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -275,7 +315,7 @@ export function SardarjiPaymentsPage({ open, onOpenChange, loads }: SardarjiPaym
             />
           </div>
 
-          <Button type="submit" variant="primary" className="w-full">
+          <Button type="submit" variant="primary" loading={saving} className="w-full">
             {editingId ? "Update Payment" : "Save Payment to Sardarji"}
           </Button>
         </form>
@@ -345,6 +385,7 @@ export function SardarjiPaymentsPage({ open, onOpenChange, loads }: SardarjiPaym
         confirmLabel="Delete"
         cancelLabel="Cancel"
         variant="danger"
+        loading={deleting}
         onConfirm={handleConfirmDelete}
       />
     </>

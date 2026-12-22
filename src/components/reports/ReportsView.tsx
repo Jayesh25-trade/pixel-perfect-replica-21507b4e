@@ -5,13 +5,18 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import { SardarjiPaymentsPage } from "@/components/loads/SardarjiPaymentsPage";
-import type { MonthlyReport, UnsoldStock, LoadDetail } from "@/hooks/use-load-accounts";
+import type {
+  MonthlyReport,
+  UnsoldStock,
+  LoadDetail,
+  SardarjiPaymentMode,
+  SardarjiPaymentRecord,
+} from "@/hooks/use-load-accounts";
 import {
   computeCommissionForDate,
   computeLoadIncGstProfit,
   getSardarjiRateForDate,
   useCommissionRules,
-  useSardarjiPayments,
 } from "@/lib/sardarji-commission";
 import { formatINRWhole, formatMonthUI, formatTons2 } from "@/lib/formatters";
 import { exportLoadsToExcel, exportLoadsToPdf } from "@/utils/exportCaReports";
@@ -23,6 +28,27 @@ interface ReportsViewProps {
   error?: unknown;
   onRetry?: () => void;
   loads?: LoadDetail[] | undefined;
+  sardarjiPayments?: SardarjiPaymentRecord[] | undefined;
+  onAddSardarjiPayment?:
+    | ((data: {
+        amount: number;
+        payment_date: string;
+        mode: SardarjiPaymentMode;
+        reference?: string | null | undefined;
+      }) => Promise<unknown>)
+    | undefined;
+  onUpdateSardarjiPayment?:
+    | ((params: {
+        id: string;
+        updates: {
+          amount: number;
+          payment_date: string;
+          mode: SardarjiPaymentMode;
+          reference?: string | null | undefined;
+        };
+      }) => Promise<unknown>)
+    | undefined;
+  onDeleteSardarjiPayment?: ((id: string) => Promise<unknown>) | undefined;
 }
 
 export function ReportsView({
@@ -32,13 +58,16 @@ export function ReportsView({
   error,
   onRetry,
   loads = [],
+  sardarjiPayments = [],
+  onAddSardarjiPayment,
+  onUpdateSardarjiPayment,
+  onDeleteSardarjiPayment,
 }: ReportsViewProps) {
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [sardarjiPayOpen, setSardarjiPayOpen] = useState(false);
 
   const commissionRules = useCommissionRules();
-  const sardarjiPayments = useSardarjiPayments();
   const currentRate = getSardarjiRateForDate(
     new Date().toISOString().slice(0, 10),
     commissionRules,
@@ -585,6 +614,10 @@ export function ReportsView({
         open={sardarjiPayOpen}
         onOpenChange={setSardarjiPayOpen}
         loads={loads}
+        sardarjiPayments={sardarjiPayments}
+        onAddPayment={onAddSardarjiPayment}
+        onUpdatePayment={onUpdateSardarjiPayment}
+        onDeletePayment={onDeleteSardarjiPayment}
       />
     </>
   );

@@ -16,7 +16,7 @@ export interface SardarjiPayment {
 }
 
 const RULES_STORAGE_KEY = "aarav_sardarji_commission_rules_v1";
-const PAYMENTS_STORAGE_KEY = "aarav_sardarji_payments_v1";
+export const SARDARJI_PAYMENTS_STORAGE_KEY = "aarav_sardarji_payments_v1";
 const CHANGE_EVENT = "aarav:commission-rules-changed";
 const PAYMENTS_EVENT = "aarav:sardarji-payments-changed";
 
@@ -155,7 +155,7 @@ export function useCommissionRules(): CommissionRule[] {
 export function getSardarjiPayments(): SardarjiPayment[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(PAYMENTS_STORAGE_KEY);
+    const raw = localStorage.getItem(SARDARJI_PAYMENTS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as SardarjiPayment[];
     if (!Array.isArray(parsed)) return [];
@@ -171,7 +171,7 @@ function saveSardarjiPayments(list: SardarjiPayment[]): SardarjiPayment[] {
   const sorted = [...list].sort((a, b) => b.payment_date.localeCompare(a.payment_date));
   if (typeof window !== "undefined") {
     try {
-      localStorage.setItem(PAYMENTS_STORAGE_KEY, JSON.stringify(sorted));
+      localStorage.setItem(SARDARJI_PAYMENTS_STORAGE_KEY, JSON.stringify(sorted));
       window.dispatchEvent(new Event(PAYMENTS_EVENT));
     } catch {
       // ignore storage errors

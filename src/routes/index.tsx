@@ -84,6 +84,7 @@ function AppIndex() {
     refetchParties,
     partyBalances,
     payments,
+    sardarjiPayments,
     monthlyReports,
     isLoadingMonthlyReports,
     errorMonthlyReports,
@@ -99,6 +100,9 @@ function AppIndex() {
     recordPayment,
     updatePayment,
     deletePayment,
+    createSardarjiPayment,
+    updateSardarjiPayment,
+    deleteSardarjiPayment,
     updateSettings,
   } = useLoadAccounts({ enabled: isAuthorized });
 
@@ -194,6 +198,10 @@ function AppIndex() {
           <HomeView
             loads={loads}
             unsoldStock={unsoldStock}
+            sardarjiPayments={sardarjiPayments}
+            onAddSardarjiPayment={createSardarjiPayment}
+            onUpdateSardarjiPayment={updateSardarjiPayment}
+            onDeleteSardarjiPayment={deleteSardarjiPayment}
             isLoading={isLoadingLoads}
             error={errorLoads}
             onRetry={refetchLoads}
@@ -282,6 +290,10 @@ function AppIndex() {
             error={errorMonthlyReports}
             onRetry={refetchMonthlyReports}
             loads={loads}
+            sardarjiPayments={sardarjiPayments}
+            onAddSardarjiPayment={createSardarjiPayment}
+            onUpdateSardarjiPayment={updateSardarjiPayment}
+            onDeleteSardarjiPayment={deleteSardarjiPayment}
           />
         )}
 
