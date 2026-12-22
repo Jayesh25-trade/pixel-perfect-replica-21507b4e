@@ -15,7 +15,12 @@ import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/status-chip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { LoadDetail, Payment } from "@/hooks/use-load-accounts";
-import { computeSardarjiCommission, type PaymentKind } from "@/lib/calculations";
+import type { PaymentKind } from "@/lib/calculations";
+import {
+  computeCommissionForDate,
+  getSardarjiRateForDate,
+  useCommissionRules,
+} from "@/lib/sardarji-commission";
 import {
   formatDateUI,
   formatINR2,
@@ -57,6 +62,7 @@ export function LoadDetailSheet({
   const [deleting, setDeleting] = useState(false);
   const [voidPaymentId, setVoidPaymentId] = useState<string | null>(null);
   const [deletingPayment, setDeletingPayment] = useState(false);
+  const commissionRules = useCommissionRules();
 
   if (!load || !open) return null;
 
@@ -84,7 +90,11 @@ export function LoadDetailSheet({
       : load.purchase_pending;
 
   const tonsSold = load.tons_received ?? load.tons_bought ?? 0;
-  const sardarjiComm = load.sale_date ? computeSardarjiCommission(tonsSold) : 0;
+  const loadCommDate = load.sale_date || load.load_date;
+  const sardarjiRate = getSardarjiRateForDate(loadCommDate, commissionRules);
+  const sardarjiComm = load.sale_date
+    ? computeCommissionForDate(tonsSold, loadCommDate, commissionRules)
+    : 0;
   const netProfit =
     load.sale_date && load.profit !== null
       ? Math.round((load.profit - sardarjiComm) * 100) / 100
@@ -643,7 +653,9 @@ export function LoadDetailSheet({
                       </span>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <span className="text-muted-foreground">Sardarji Commission (₹100/t)</span>
+                      <span className="text-muted-foreground">
+                        Sardarji Commission (₹{sardarjiRate}/t)
+                      </span>
                       <span className="font-semibold tabular-nums whitespace-nowrap">
                         {formatINR2(sardarjiComm)}
                       </span>

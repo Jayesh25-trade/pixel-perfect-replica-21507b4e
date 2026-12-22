@@ -7,7 +7,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import type { LoadDetail, UnsoldStock } from "@/hooks/use-load-accounts";
-import { computeSardarjiCommission } from "@/lib/calculations";
+import {
+  computeCommissionForDate,
+  getSardarjiRateForDate,
+  useCommissionRules,
+} from "@/lib/sardarji-commission";
 import {
   formatDateUI,
   formatINRWhole,
@@ -49,6 +53,11 @@ export function HomeView({
   onViewParties,
 }: HomeViewProps) {
   const [period, setPeriod] = useState<HomePeriod>("all");
+  const commissionRules = useCommissionRules();
+  const currentRate = getSardarjiRateForDate(
+    new Date().toISOString().slice(0, 10),
+    commissionRules,
+  );
 
   const thisMonthKey = useMemo(() => getMonthKeyOffset(0), []);
   const lastMonthKey = useMemo(() => getMonthKeyOffset(-1), []);
@@ -59,6 +68,7 @@ export function HomeView({
     let youHaveToGive = 0;
     let periodSales = 0;
     let periodTonsSold = 0;
+    let periodGrossProfit = 0;
     let periodNetProfit = 0;
     let periodSardarjiCommission = 0;
 
@@ -87,10 +97,11 @@ export function HomeView({
       if (matchesPeriod) {
         periodSales += l.sale_amount ?? 0;
         const tons = l.tons_received ?? l.tons_bought ?? 0;
-        const comm = computeSardarjiCommission(tons);
+        const comm = computeCommissionForDate(tons, l.sale_date || l.load_date, commissionRules);
         periodTonsSold += tons;
         periodSardarjiCommission += comm;
         if (l.profit !== null) {
+          periodGrossProfit += l.profit;
           periodNetProfit += l.profit - comm;
         }
       }
@@ -102,10 +113,11 @@ export function HomeView({
       youHaveToGive,
       periodSales,
       periodTonsSold,
+      periodGrossProfit,
       periodNetProfit,
       periodSardarjiCommission,
     };
-  }, [loads, period, thisMonthKey, lastMonthKey]);
+  }, [loads, period, thisMonthKey, lastMonthKey, commissionRules]);
 
   const recentLoads = useMemo(() => loads.slice(0, 5), [loads]);
 
@@ -145,9 +157,6 @@ export function HomeView({
       </div>
     );
   }
-
-  const periodSubtext =
-    period === "this_month" ? "This month" : period === "last_month" ? "Last month" : "All time";
 
   return (
     <div className="space-y-6 px-4 py-5 pb-28 lg:pb-12 max-w-6xl mx-auto w-full">
@@ -204,14 +213,19 @@ export function HomeView({
             </span>
           }
           icon={<IndianRupee className="h-5 w-5" />}
-          subtext={periodSubtext}
+          subtext={
+            <span className="tabular-nums whitespace-nowrap">
+              Before Sardarji: {formatINRWhole(metrics.periodGrossProfit)}
+            </span>
+          }
         />
 
         <StatCard
           label="Sardarji Commission"
           value={formatINRWhole(metrics.periodSardarjiCommission)}
+          tone="warning"
           icon={<Scale className="h-5 w-5" />}
-          subtext={`₹100/t · ${formatTons2(metrics.periodTonsSold)}`}
+          subtext={`₹${currentRate}/t · ${formatTons2(metrics.periodTonsSold)}`}
         />
       </div>
 
@@ -240,8 +254,12 @@ export function HomeView({
           {recentLoads.map((l) => {
             const isSold = Boolean(l.sale_date);
             const tons = l.tons_received ?? l.tons_bought ?? 0;
-            const netProfit =
-              isSold && l.profit !== null ? l.profit - computeSardarjiCommission(tons) : null;
+            const comm = computeCommissionForDate(
+              tons,
+              l.sale_date || l.load_date,
+              commissionRules,
+            );
+            const netProfit = isSold && l.profit !== null ? l.profit - comm : null;
 
             const routeText = l.buyer_name
               ? `${formatPartyName(l.supplier_name)} → ${formatPartyName(l.buyer_name)}`

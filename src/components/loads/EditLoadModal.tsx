@@ -6,7 +6,11 @@ import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { LoadDetail, Party, Settings } from "@/hooks/use-load-accounts";
 import type { TablesInsert } from "@/integrations/supabase/types";
-import { computeSardarjiCommission } from "@/lib/calculations";
+import {
+  computeCommissionForDate,
+  getSardarjiRateForDate,
+  useCommissionRules,
+} from "@/lib/sardarji-commission";
 import {
   formatDateUI,
   formatINR2,
@@ -60,6 +64,7 @@ export function EditLoadModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const commissionRules = useCommissionRules();
 
   const suppliers = useMemo(() => parties.filter((p) => p.type === "supplier"), [parties]);
   const agencies = useMemo(() => parties.filter((p) => p.type === "agency"), [parties]);
@@ -120,6 +125,7 @@ export function EditLoadModal({
     let saleGst = 0;
     let saleTotal = 0;
     let profit = 0;
+    let sardarjiRate = getSardarjiRateForDate(saleDate || loadDate, commissionRules);
     let sardarjiComm = 0;
     let netProfit = 0;
 
@@ -128,7 +134,8 @@ export function EditLoadModal({
       saleGst = Math.round(saleAmount * (gstRate / 100) * 100) / 100;
       saleTotal = Math.round((saleAmount + saleGst) * 100) / 100;
       profit = Math.round((saleAmount - purchaseAmount - freightTotal) * 100) / 100;
-      sardarjiComm = computeSardarjiCommission(tr);
+      sardarjiRate = getSardarjiRateForDate(saleDate || loadDate, commissionRules);
+      sardarjiComm = computeCommissionForDate(tr, saleDate || loadDate, commissionRules);
       netProfit = Math.round((profit - sardarjiComm) * 100) / 100;
     }
 
@@ -143,6 +150,7 @@ export function EditLoadModal({
       saleAmount,
       saleGst,
       saleTotal,
+      sardarjiRate,
       sardarjiComm,
       netProfit,
     };
@@ -157,6 +165,9 @@ export function EditLoadModal({
     isSold,
     settings,
     load,
+    saleDate,
+    loadDate,
+    commissionRules,
   ]);
 
   if (!load || !open) return null;
@@ -660,7 +671,7 @@ export function EditLoadModal({
                         )}
                         <div className="flex justify-between gap-3">
                           <span className="text-muted-foreground">
-                            Sardarji Commission (₹100/t)
+                            Sardarji Commission (₹{preview.sardarjiRate}/t)
                           </span>
                           <span className="font-semibold tabular-nums whitespace-nowrap">
                             -{formatINR2(preview.sardarjiComm)}

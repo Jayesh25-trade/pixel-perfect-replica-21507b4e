@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import type { MonthlyReport, UnsoldStock, LoadDetail } from "@/hooks/use-load-accounts";
-import { computeSardarjiCommission } from "@/lib/calculations";
+import {
+  computeCommissionForDate,
+  getSardarjiRateForDate,
+  useCommissionRules,
+} from "@/lib/sardarji-commission";
 import { formatINRWhole, formatMonthUI, formatTons2 } from "@/lib/formatters";
 import { exportLoadsToExcel, exportLoadsToPdf } from "@/utils/exportCaReports";
 
@@ -28,6 +32,11 @@ export function ReportsView({
 }: ReportsViewProps) {
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [exportingKey, setExportingKey] = useState<string | null>(null);
+  const commissionRules = useCommissionRules();
+  const currentRate = getSardarjiRateForDate(
+    new Date().toISOString().slice(0, 10),
+    commissionRules,
+  );
 
   const availableYears = useMemo(() => {
     const years = new Set<string>();
@@ -35,13 +44,37 @@ export function ReportsView({
       const year = r.sale_month.split("-")[0];
       if (year) years.add(year);
     });
+    loads.forEach((l) => {
+      const y = (l.sale_date || l.load_date)?.slice(0, 4);
+      if (y) years.add(y);
+    });
     return Array.from(years).sort((a, b) => b.localeCompare(a));
-  }, [monthlyReports]);
+  }, [monthlyReports, loads]);
 
   const filteredReports = useMemo(() => {
     if (selectedYear === "all") return monthlyReports;
     return monthlyReports.filter((r) => r.sale_month.startsWith(selectedYear));
   }, [monthlyReports, selectedYear]);
+
+  const filteredLoads = useMemo(() => {
+    if (selectedYear === "all") return loads;
+    return loads.filter(
+      (l) => l.load_date?.startsWith(selectedYear) || l.sale_date?.startsWith(selectedYear),
+    );
+  }, [loads, selectedYear]);
+
+  // Per-month commission calculated from individual load dates so rate changes never rewrite past loads
+  const monthCommissionMap = useMemo(() => {
+    const map = new Map<string, number>();
+    loads.forEach((l) => {
+      if (!l.sale_date) return;
+      const monthKey = l.sale_date.slice(0, 7);
+      const tons = l.tons_received ?? l.tons_bought ?? 0;
+      const comm = computeCommissionForDate(tons, l.sale_date, commissionRules);
+      map.set(monthKey, (map.get(monthKey) ?? 0) + comm);
+    });
+    return map;
+  }, [loads, commissionRules]);
 
   const totals = useMemo(() => {
     let loadsCount = 0;
@@ -49,9 +82,8 @@ export function ReportsView({
     let shortageTons = 0;
     let saleAmount = 0;
     let gstCollected = 0;
-    let gstPaid = 0;
-    let netGst = 0;
     let grossProfit = 0;
+    let sardarjiCommission = 0;
 
     filteredReports.forEach((r) => {
       loadsCount += r.loads_count;
@@ -59,12 +91,28 @@ export function ReportsView({
       shortageTons += r.shortage_tons;
       saleAmount += r.sale_amount;
       gstCollected += r.gst_collected;
-      gstPaid += r.gst_paid;
-      netGst += r.net_gst;
       grossProfit += r.profit;
+      sardarjiCommission +=
+        monthCommissionMap.get(r.sale_month) ??
+        computeCommissionForDate(r.tons_sold, `${r.sale_month}-01`, commissionRules);
     });
 
-    const sardarjiCommission = computeSardarjiCommission(tonsSold);
+    // Calculate GST across ALL bills (both sold bills and unsold purchase bills)
+    let allSalesGst = 0;
+    let allPurchaseGst = 0;
+    if (filteredLoads.length > 0) {
+      filteredLoads.forEach((l) => {
+        allSalesGst += l.sale_gst ?? 0;
+        allPurchaseGst += l.purchase_gst ?? 0;
+      });
+    } else {
+      filteredReports.forEach((r) => {
+        allSalesGst += r.gst_collected;
+        allPurchaseGst += r.gst_paid;
+      });
+    }
+
+    const netGst = Math.round((allSalesGst - allPurchaseGst) * 100) / 100;
     const netProfit = Math.round((grossProfit - sardarjiCommission) * 100) / 100;
     const salesWithGst = Math.round((saleAmount + gstCollected) * 100) / 100;
 
@@ -74,35 +122,31 @@ export function ReportsView({
       shortageTons,
       saleAmount,
       salesWithGst,
-      gstCollected,
-      gstPaid,
+      allSalesGst,
+      allPurchaseGst,
       netGst,
       grossProfit,
       sardarjiCommission,
       netProfit,
     };
-  }, [filteredReports]);
+  }, [filteredReports, filteredLoads, monthCommissionMap, commissionRules]);
 
   const chartData = useMemo(() => {
     return [...filteredReports].reverse().map((r) => {
-      const commission = computeSardarjiCommission(r.tons_sold);
+      const commission =
+        monthCommissionMap.get(r.sale_month) ??
+        computeCommissionForDate(r.tons_sold, `${r.sale_month}-01`, commissionRules);
       const netProfit = Math.round((r.profit - commission) * 100) / 100;
       return {
         month: formatMonthUI(r.sale_month),
         profit: netProfit,
       };
     });
-  }, [filteredReports]);
+  }, [filteredReports, monthCommissionMap, commissionRules]);
 
   const handleExportFullExcel = () => {
-    const targetLoads =
-      selectedYear === "all"
-        ? loads
-        : loads.filter(
-            (l) => l.load_date?.startsWith(selectedYear) || l.sale_date?.startsWith(selectedYear),
-          );
     exportLoadsToExcel(
-      targetLoads,
+      filteredLoads,
       selectedYear === "all" ? "Complete CA Register" : `Year ${selectedYear} Register`,
     );
   };
@@ -110,14 +154,8 @@ export function ReportsView({
   const handleExportFullPdf = async () => {
     try {
       setExportingKey("full-pdf");
-      const targetLoads =
-        selectedYear === "all"
-          ? loads
-          : loads.filter(
-              (l) => l.load_date?.startsWith(selectedYear) || l.sale_date?.startsWith(selectedYear),
-            );
       await exportLoadsToPdf(
-        targetLoads,
+        filteredLoads,
         selectedYear === "all" ? "Complete CA Register" : `Year ${selectedYear} Register`,
       );
     } finally {
@@ -199,7 +237,7 @@ export function ReportsView({
         )}
       </div>
 
-      {/* Report 1: Overall Sales (with GST), Sardarji Total, Profit, GST */}
+      {/* Report 1: Overall Sales (with GST), Sardarji Total, Profit, All-Bills GST */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-border bg-card p-5 space-y-1.5">
           <span className="text-sm font-semibold text-muted-foreground block">
@@ -213,15 +251,13 @@ export function ReportsView({
           </p>
         </div>
 
-        <div className="rounded-xl border border-border bg-card p-5 space-y-1.5">
-          <span className="text-sm font-semibold text-muted-foreground block">
-            Sardarji Total (₹100/t)
-          </span>
+        <div className="rounded-xl border border-warning/35 bg-card p-5 space-y-1.5">
+          <span className="text-sm font-semibold text-muted-foreground block">Sardarji Total</span>
           <p className="text-[28px] font-bold text-warning tabular-nums whitespace-nowrap">
             {formatINRWhole(totals.sardarjiCommission)}
           </p>
           <p className="text-sm text-muted-foreground tabular-nums">
-            On {formatTons2(totals.tonsSold)}
+            ₹{currentRate}/t rate · {formatTons2(totals.tonsSold)}
           </p>
         </div>
 
@@ -236,17 +272,28 @@ export function ReportsView({
               ? `+${formatINRWhole(totals.netProfit)}`
               : formatINRWhole(totals.netProfit)}
           </p>
-          <p className="text-sm text-muted-foreground">After Sardarji commission</p>
+          <p className="text-sm text-muted-foreground tabular-nums">
+            Before Sardarji: {formatINRWhole(totals.grossProfit)}
+          </p>
         </div>
 
         <div className="rounded-xl border border-border bg-card p-5 space-y-1.5">
-          <span className="text-sm font-semibold text-muted-foreground block">Net GST</span>
+          <span className="text-sm font-semibold text-muted-foreground block">
+            GST Summary (All Bills)
+          </span>
           <p className="text-[28px] font-bold text-foreground tabular-nums whitespace-nowrap">
             {formatINRWhole(totals.netGst)}
           </p>
-          <p className="text-sm text-muted-foreground tabular-nums">
-            Sale {formatINRWhole(totals.gstCollected)} − Buy {formatINRWhole(totals.gstPaid)}
-          </p>
+          <div className="text-sm text-muted-foreground tabular-nums space-y-0.5">
+            <p className="whitespace-nowrap">
+              GST on Sales:{" "}
+              <strong className="text-foreground">{formatINRWhole(totals.allSalesGst)}</strong>
+            </p>
+            <p className="whitespace-nowrap">
+              GST on Purchases:{" "}
+              <strong className="text-foreground">{formatINRWhole(totals.allPurchaseGst)}</strong>
+            </p>
+          </div>
         </div>
       </section>
 
@@ -368,7 +415,9 @@ export function ReportsView({
         ) : (
           <div className="space-y-3">
             {filteredReports.map((r) => {
-              const comm = computeSardarjiCommission(r.tons_sold);
+              const comm =
+                monthCommissionMap.get(r.sale_month) ??
+                computeCommissionForDate(r.tons_sold, `${r.sale_month}-01`, commissionRules);
               const netProfit = Math.round((r.profit - comm) * 100) / 100;
               const monthSalesWithGst = Math.round((r.sale_amount + r.gst_collected) * 100) / 100;
 
@@ -399,6 +448,9 @@ export function ReportsView({
                           ? `+${formatINRWhole(netProfit)}`
                           : formatINRWhole(netProfit)}
                       </span>
+                      <span className="text-sm text-muted-foreground block tabular-nums">
+                        Before Sardarji: {formatINRWhole(r.profit)}
+                      </span>
                     </div>
                   </div>
 
@@ -410,7 +462,7 @@ export function ReportsView({
                       </strong>
                     </div>
                     <div>
-                      <span className="text-muted-foreground block">Sardarji (₹100/t)</span>
+                      <span className="text-muted-foreground block">Sardarji Commission</span>
                       <strong className="text-base text-warning tabular-nums whitespace-nowrap">
                         {formatINRWhole(comm)}
                       </strong>
@@ -420,6 +472,10 @@ export function ReportsView({
                       <strong className="text-base text-foreground tabular-nums whitespace-nowrap">
                         {formatINRWhole(r.net_gst)}
                       </strong>
+                      <span className="text-xs text-muted-foreground block tabular-nums">
+                        Sale GST {formatINRWhole(r.gst_collected)} − Buy GST{" "}
+                        {formatINRWhole(r.gst_paid)}
+                      </span>
                     </div>
                     <div>
                       <span className="text-muted-foreground block">Weight Bought</span>

@@ -9,6 +9,11 @@ import { AddPartyDialog } from "@/components/parties/AddPartyDialog";
 import type { Party, Settings } from "@/hooks/use-load-accounts";
 import { computeLoadFigures, type Material } from "@/lib/calculations";
 import {
+  computeCommissionForDate,
+  getSardarjiRateForDate,
+  useCommissionRules,
+} from "@/lib/sardarji-commission";
+import {
   formatDateUI,
   formatINR2,
   formatINRWhole,
@@ -68,6 +73,7 @@ export function NewLoadWizard({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const commissionRules = useCommissionRules();
 
   const gstRates = useMemo(
     () => ({
@@ -141,7 +147,7 @@ export function NewLoadWizard({
       saleRate = isNaN(parsedS) ? null : parsedS;
     }
 
-    return computeLoadFigures(
+    const base = computeLoadFigures(
       {
         material: draft.material,
         tons_bought: tonsBought,
@@ -153,7 +159,22 @@ export function NewLoadWizard({
       },
       gstRates,
     );
-  }, [draft, gstRates]);
+
+    const effectiveDate = draft.sale_date || draft.load_date;
+    const rate = getSardarjiRateForDate(effectiveDate, commissionRules);
+    const comm =
+      base.profit !== null && tonsReceived !== null
+        ? computeCommissionForDate(tonsReceived, effectiveDate, commissionRules)
+        : 0;
+    const netProfit = base.profit !== null ? Math.round((base.profit - comm) * 100) / 100 : null;
+
+    return {
+      ...base,
+      sardarji_rate: rate,
+      sardarji_commission: comm,
+      net_profit: netProfit,
+    };
+  }, [draft, gstRates, commissionRules]);
 
   const validateStep = (stepNum: number): string | null => {
     if (!settings || settingsError) {
@@ -869,7 +890,9 @@ export function NewLoadWizard({
                       </div>
                     )}
                     <div className="flex justify-between gap-3">
-                      <span className="text-muted-foreground">Sardarji Commission (₹100/t)</span>
+                      <span className="text-muted-foreground">
+                        Sardarji Commission (₹{liveCalc.sardarji_rate}/t)
+                      </span>
                       <span className="font-semibold tabular-nums whitespace-nowrap">
                         -{formatINR2(liveCalc.sardarji_commission)}
                       </span>

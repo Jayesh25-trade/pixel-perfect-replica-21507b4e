@@ -6,7 +6,7 @@ export interface StatCardProps {
   value: React.ReactNode;
   subtext?: React.ReactNode | undefined;
   icon?: React.ReactNode | undefined;
-  tone?: "default" | "receive" | "pay";
+  tone?: "default" | "receive" | "pay" | "warning";
   onClick?: (() => void) | undefined;
   className?: string | undefined;
 }
@@ -26,7 +26,8 @@ export function StatCard({
     <Comp
       {...(onClick ? { type: "button" as const, onClick } : {})}
       className={cn(
-        "rounded-xl border border-border bg-card p-5 text-left transition-colors flex flex-col justify-between gap-2.5 w-full",
+        "rounded-xl border bg-card p-5 text-left transition-colors flex flex-col justify-between gap-2.5 w-full",
+        tone === "warning" ? "border-warning/35" : "border-border",
         onClick &&
           "cursor-pointer hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         className,
@@ -40,6 +41,7 @@ export function StatCard({
               "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
               tone === "receive" && "bg-positive-subtle text-positive",
               tone === "pay" && "bg-destructive-subtle text-destructive",
+              tone === "warning" && "bg-warning-subtle text-warning",
               tone === "default" && "bg-secondary text-foreground",
             )}
           >
@@ -54,6 +56,7 @@ export function StatCard({
             "text-[28px] font-bold tracking-tight tabular-nums leading-tight whitespace-nowrap",
             tone === "receive" && "text-positive",
             tone === "pay" && "text-destructive",
+            tone === "warning" && "text-warning",
             tone === "default" && "text-foreground",
           )}
         >

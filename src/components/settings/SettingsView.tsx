@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Sun, Moon, Monitor, ArrowLeft, LogOut } from "lucide-react";
+import { Sun, Moon, Monitor, ArrowLeft, LogOut, Trash2, Scale } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,6 +8,13 @@ import { useTheme } from "@/hooks/use-theme";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { Settings, AuditLog, RealtimeStatus } from "@/hooks/use-load-accounts";
+import {
+  addOrUpdateCommissionRule,
+  getSardarjiRateForDate,
+  removeCommissionRule,
+  useCommissionRules,
+} from "@/lib/sardarji-commission";
+import { formatDateUI } from "@/lib/formatters";
 
 interface SettingsViewProps {
   settings?: Settings | undefined;
@@ -45,6 +53,15 @@ export function SettingsView({
   const [saving, setSaving] = useState(false);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
 
+  // Sardarji Commission state (effective from chosen date forward; older trucks stay unchanged)
+  const commissionRules = useCommissionRules();
+  const todayIso = new Date().toISOString().split("T")[0]!;
+  const activeCommissionRate = getSardarjiRateForDate(todayIso, commissionRules);
+  const [commissionFormOpen, setCommissionFormOpen] = useState(false);
+  const [newCommRate, setNewCommRate] = useState(() => String(activeCommissionRate));
+  const [newCommDate, setNewCommDate] = useState(todayIso);
+  const [confirmCommOpen, setConfirmCommOpen] = useState(false);
+
   useEffect(() => {
     if (settings) {
       setCoalGst(String(settings.gst_rate_coal));
@@ -74,6 +91,31 @@ export function SettingsView({
     }
   };
 
+  const handleCommissionRequest = (e: React.FormEvent) => {
+    e.preventDefault();
+    const rateNum = parseFloat(newCommRate);
+    if (isNaN(rateNum) || rateNum < 0) {
+      toast.error("Please enter a valid commission rate (₹ per ton).");
+      return;
+    }
+    if (!newCommDate) {
+      toast.error("Please choose the start date.");
+      return;
+    }
+    setConfirmCommOpen(true);
+  };
+
+  const handleConfirmCommission = () => {
+    const rateNum = parseFloat(newCommRate);
+    if (isNaN(rateNum) || rateNum < 0 || !newCommDate) return;
+    addOrUpdateCommissionRule(rateNum, newCommDate);
+    setConfirmCommOpen(false);
+    setCommissionFormOpen(false);
+    toast.success(
+      `Sardarji Commission updated to ₹${rateNum}/t from ${formatDateUI(newCommDate)}.`,
+    );
+  };
+
   return (
     <div className="space-y-6 px-4 py-5 pb-28 lg:pb-12 max-w-2xl mx-auto w-full">
       {/* Top Bar with Back Arrow */}
@@ -89,7 +131,7 @@ export function SettingsView({
         </button>
         <div>
           <h1 className="text-xl font-bold text-foreground">Settings</h1>
-          <p className="text-sm text-muted-foreground">Display, tax rates and account</p>
+          <p className="text-sm text-muted-foreground">Display, commission, tax rates & account</p>
         </div>
       </div>
 
@@ -140,6 +182,121 @@ export function SettingsView({
             <span>Auto</span>
           </button>
         </div>
+      </section>
+
+      {/* Sardarji Commission Rate (Date-Based, Past Unchanged) */}
+      <section className="rounded-xl border border-warning/35 bg-card p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+              <Scale className="h-5 w-5 text-warning" />
+              <span>Sardarji Commission</span>
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Current rate:{" "}
+              <strong className="text-warning font-bold">₹{activeCommissionRate} per ton</strong>
+            </p>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setNewCommRate(String(activeCommissionRate));
+              setNewCommDate(todayIso);
+              setCommissionFormOpen((v) => !v);
+            }}
+          >
+            {commissionFormOpen ? "Close" : "Change Commission Rate"}
+          </Button>
+        </div>
+
+        <p className="text-sm text-muted-foreground">
+          When you change the rate from a date, previous trucks stay at their old rate unchanged.
+        </p>
+
+        {commissionFormOpen && (
+          <form
+            onSubmit={handleCommissionRequest}
+            className="space-y-4 pt-3 border-t border-border"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="sardarji-rate" className="text-sm font-semibold">
+                  New Rate (₹ per ton)
+                </Label>
+                <Input
+                  id="sardarji-rate"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="1"
+                  value={newCommRate}
+                  onChange={(e) => setNewCommRate(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="sardarji-date" className="text-sm font-semibold">
+                  Apply From Date
+                </Label>
+                <Input
+                  id="sardarji-date"
+                  type="date"
+                  value={newCommDate}
+                  onChange={(e) => setNewCommDate(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <Button type="submit" variant="primary" className="w-full">
+              Save Commission Rate
+            </Button>
+          </form>
+        )}
+
+        {/* History list of commission rates */}
+        {commissionRules.length > 0 && (
+          <div className="space-y-2 pt-2 border-t border-border">
+            <span className="text-sm font-semibold text-muted-foreground block">
+              Commission History
+            </span>
+            {commissionRules.map((rule) => {
+              const isDefaultBase =
+                rule.effectiveFrom === "2000-01-01" && commissionRules.length === 1;
+              return (
+                <div
+                  key={rule.effectiveFrom}
+                  className="flex items-center justify-between gap-3 rounded-lg bg-secondary px-3.5 py-2.5 text-sm"
+                >
+                  <div>
+                    <strong className="text-warning tabular-nums">₹{rule.ratePerTon}/ton</strong>
+                    <span className="text-muted-foreground ml-2">
+                      {rule.effectiveFrom === "2000-01-01"
+                        ? "From start"
+                        : `From ${formatDateUI(rule.effectiveFrom)}`}
+                    </span>
+                  </div>
+                  {!isDefaultBase && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        removeCommissionRule(rule.effectiveFrom);
+                        toast.success("Commission rate entry removed.");
+                      }}
+                      aria-label="Remove rate rule"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-destructive cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Tax & Credit Rates */}
@@ -269,6 +426,16 @@ export function SettingsView({
         cancelLabel="Cancel"
         loading={saving}
         onConfirm={handleConfirmSave}
+      />
+
+      <ConfirmDialog
+        open={confirmCommOpen}
+        onOpenChange={setConfirmCommOpen}
+        title="Change Sardarji Commission?"
+        description={`From ${formatDateUI(newCommDate)} onwards, Sardarji Commission will be ₹${newCommRate || 0} per ton. Trucks before this date will remain unchanged.`}
+        confirmLabel="Save Commission"
+        cancelLabel="Cancel"
+        onConfirm={handleConfirmCommission}
       />
     </div>
   );
