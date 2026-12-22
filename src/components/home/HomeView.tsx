@@ -82,8 +82,11 @@ export function HomeView({
 
   const metrics = useMemo(() => {
     let totalPurchaseIncGst = 0;
+    let totalPurchasePaid = 0;
+    let totalPurchasePending = 0;
     let totalTransport = 0;
     let totalTransportPaid = 0;
+    let totalTransportPending = 0;
     let totalSalesIncGst = 0;
     let periodTonsSold = 0;
     let soldPurchaseIncGst = 0;
@@ -104,14 +107,20 @@ export function HomeView({
 
     loads.forEach((l) => {
       // Overall pending balances across all loads
+      const loadPurchaseTotal = getLoadPurchaseTotalIncGst(l);
+      const loadPurchasePaid = l.purchase_paid ?? 0;
       const supPending = getLoadPurchasePendingIncGst(l);
+      const loadTransportTotal = l.freight_amount ?? 0;
+      const loadTransportPaid = l.freight_paid ?? 0;
+      const loadTransportPending = l.freight_pending ?? 0;
+
       if (supPending > 0) {
         supplierDue += supPending;
         paymentDueByUs += supPending;
       }
-      if (l.freight_pending > 0) {
-        transporterDue += l.freight_pending;
-        paymentDueByUs += l.freight_pending;
+      if (loadTransportPending > 0) {
+        transporterDue += loadTransportPending;
+        paymentDueByUs += loadTransportPending;
       }
       if (l.sale_pending && l.sale_pending > 0) {
         youWillGet += l.sale_pending;
@@ -121,10 +130,14 @@ export function HomeView({
       }
 
       // Period Purchase & Transport (based on load_date)
+      // Total Investment only counts actual cash paid (never unpaid supplier/transport dues)
       if (matchMonth(l.load_date)) {
-        totalPurchaseIncGst += getLoadPurchaseTotalIncGst(l);
-        totalTransport += l.freight_amount ?? 0;
-        totalTransportPaid += l.freight_paid ?? 0;
+        totalPurchaseIncGst += loadPurchaseTotal;
+        totalPurchasePaid += loadPurchasePaid;
+        totalPurchasePending += supPending;
+        totalTransport += loadTransportTotal;
+        totalTransportPaid += loadTransportPaid;
+        totalTransportPending += loadTransportPending;
       }
 
       // Period Sales, Commission & Profit (based on sale_date)
@@ -154,7 +167,10 @@ export function HomeView({
       .reduce((sum, p) => sum + p.amount, 0);
 
     const totalInvestment =
-      Math.round((totalPurchaseIncGst + totalTransport + periodSardarjiPaid) * 100) / 100;
+      Math.round((totalPurchasePaid + totalTransportPaid + periodSardarjiPaid) * 100) / 100;
+
+    const periodPendingOutflow =
+      Math.round((totalPurchasePending + totalTransportPending) * 100) / 100;
 
     const profitBeforeSardarji =
       Math.round((totalSalesIncGst - soldPurchaseIncGst - soldTransport) * 100) / 100;
@@ -166,9 +182,13 @@ export function HomeView({
 
     return {
       totalInvestment,
+      periodPendingOutflow,
       totalTransport,
       totalTransportPaid,
+      totalTransportPending,
       totalPurchaseIncGst,
+      totalPurchasePaid,
+      totalPurchasePending,
       totalSalesIncGst,
       periodTonsSold,
       periodCommission,
@@ -256,21 +276,33 @@ export function HomeView({
             label="1. Total Investment"
             value={formatINRWhole(metrics.totalInvestment)}
             icon={<Wallet className="h-5 w-5" />}
-            subtext={`Purchase + Transport + Paid Comm. ${formatINRWhole(metrics.periodSardarjiPaid)}`}
+            subtext={
+              metrics.periodPendingOutflow > 0
+                ? `Cash paid · Excl. ${formatINRWhole(metrics.periodPendingOutflow)} due`
+                : "Sup + Transp + Comm. paid"
+            }
           />
 
           <StatCard
             label="2. Total Transport"
             value={formatINRWhole(metrics.totalTransport)}
             icon={<Truck className="h-5 w-5" />}
-            subtext={`Paid: ${formatINRWhole(metrics.totalTransportPaid)}`}
+            subtext={
+              metrics.totalTransportPending > 0
+                ? `Paid ${formatINRWhole(metrics.totalTransportPaid)} · Due ${formatINRWhole(metrics.totalTransportPending)}`
+                : `Paid ${formatINRWhole(metrics.totalTransportPaid)} · Settled`
+            }
           />
 
           <StatCard
             label="3. Total Purchase"
             value={formatINRWhole(metrics.totalPurchaseIncGst)}
             icon={<ShoppingBag className="h-5 w-5" />}
-            subtext="Inclusive of GST & TCS"
+            subtext={
+              metrics.totalPurchasePending > 0
+                ? `Paid ${formatINRWhole(metrics.totalPurchasePaid)} · Due ${formatINRWhole(metrics.totalPurchasePending)}`
+                : `Paid ${formatINRWhole(metrics.totalPurchasePaid)} · Settled`
+            }
           />
 
           <StatCard
