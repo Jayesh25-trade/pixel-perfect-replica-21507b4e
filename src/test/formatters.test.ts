@@ -5,6 +5,7 @@ import {
   formatINRWhole,
   formatMonthUI,
   formatPartyName,
+  formatTimeUI,
   formatTons2,
   formatTruckNo,
   normalizeRupeeText,
@@ -44,6 +45,10 @@ describe("UI Display Formatters", () => {
 
     expect(formatMonthUI("2026-12")).toBe("Dec 2026");
     expect(formatMonthUI("2026-11-22")).toBe("Nov 2026");
+
+    expect(formatTimeUI("2026-12-22")).toBe("");
+    expect(formatTimeUI(null)).toBe("");
+    expect(formatTimeUI("2026-12-22T12:30:00Z")).toMatch(/^\d{1,2}:\d{2} (AM|PM)$/);
   });
 
   it("sanitizes commas, formats party names in Title Case, and collapses duplicate rupee symbols", () => {

@@ -197,6 +197,7 @@ function AppIndex() {
         {activeTab === "home" && (
           <HomeView
             loads={loads}
+            payments={payments}
             unsoldStock={unsoldStock}
             sardarjiPayments={sardarjiPayments}
             onAddSardarjiPayment={createSardarjiPayment}

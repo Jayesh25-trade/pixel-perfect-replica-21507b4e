@@ -2,9 +2,11 @@ import { useMemo, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  History,
   IndianRupee,
   Package,
   Plus,
+  ReceiptText,
   Scale,
   Truck,
   ShoppingBag,
@@ -17,8 +19,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import { SardarjiPaymentsPage } from "@/components/loads/SardarjiPaymentsPage";
+import { ExtraPaymentsPage } from "@/components/loads/ExtraPaymentsPage";
+import { PaymentHistoryPage } from "@/components/loads/PaymentHistoryPage";
 import type {
   LoadDetail,
+  Payment,
   SardarjiPaymentMode,
   SardarjiPaymentRecord,
   UnsoldStock,
@@ -28,9 +33,9 @@ import {
   computeLoadIncGstProfit,
   getLoadPurchasePendingIncGst,
   getLoadPurchaseTotalIncGst,
-  getSardarjiRateForDate,
   useCommissionRules,
 } from "@/lib/sardarji-commission";
+import { useExtraPayments } from "@/lib/extra-payments";
 import {
   formatDateUI,
   formatINRWhole,
@@ -41,6 +46,7 @@ import {
 
 interface HomeViewProps {
   loads: LoadDetail[];
+  payments?: Payment[] | undefined;
   unsoldStock?: UnsoldStock | null | undefined;
   sardarjiPayments?: SardarjiPaymentRecord[] | undefined;
   onAddSardarjiPayment?:
@@ -84,6 +90,7 @@ function getMonthKeyOffset(offsetMonths: number): string {
 
 export function HomeView({
   loads,
+  payments = [],
   sardarjiPayments = [],
   onAddSardarjiPayment,
   onUpdateSardarjiPayment,
@@ -98,12 +105,11 @@ export function HomeView({
 }: HomeViewProps) {
   const [period, setPeriod] = useState<HomePeriod>("all");
   const [sardarjiPayOpen, setSardarjiPayOpen] = useState(false);
+  const [extraPayOpen, setExtraPayOpen] = useState(false);
+  const [paymentHistoryOpen, setPaymentHistoryOpen] = useState(false);
 
   const commissionRules = useCommissionRules();
-  const currentRate = getSardarjiRateForDate(
-    new Date().toISOString().slice(0, 10),
-    commissionRules,
-  );
+  const extraPayments = useExtraPayments();
 
   const thisMonthKey = useMemo(() => getMonthKeyOffset(0), []);
   const lastMonthKey = useMemo(() => getMonthKeyOffset(-1), []);
@@ -194,8 +200,14 @@ export function HomeView({
       .filter((p) => matchMonth(p.payment_date))
       .reduce((sum, p) => sum + p.amount, 0);
 
+    const periodExtraPaid = extraPayments
+      .filter((p) => matchMonth(p.payment_date))
+      .reduce((sum, p) => sum + p.amount, 0);
+
     const totalInvestment =
-      Math.round((totalPurchasePaid + totalTransportPaid + periodSardarjiPaid) * 100) / 100;
+      Math.round(
+        (totalPurchasePaid + totalTransportPaid + periodSardarjiPaid + periodExtraPaid) * 100,
+      ) / 100;
 
     const periodPendingOutflow =
       Math.round((totalPurchasePending + totalTransportPending) * 100) / 100;
@@ -203,6 +215,7 @@ export function HomeView({
     const profitBeforeSardarji =
       Math.round((totalSalesIncGst - soldPurchaseIncGst - soldTransport) * 100) / 100;
     const profitAfterSardarji = Math.round((profitBeforeSardarji - periodCommission) * 100) / 100;
+    const profitAfterExtra = Math.round((profitAfterSardarji - periodExtraPaid) * 100) / 100;
     const commissionRemaining = Math.max(
       0,
       Math.round((periodCommission - periodSardarjiPaid) * 100) / 100,
@@ -211,6 +224,7 @@ export function HomeView({
     return {
       totalInvestment,
       periodPendingOutflow,
+      periodExtraPaid,
       totalTransport,
       totalTransportPaid,
       totalTransportPending,
@@ -224,13 +238,14 @@ export function HomeView({
       commissionRemaining,
       profitBeforeSardarji,
       profitAfterSardarji,
+      profitAfterExtra,
       paymentDueByUs,
       supplierDue,
       transporterDue,
       youWillGet,
       overdueReceivable,
     };
-  }, [loads, period, thisMonthKey, lastMonthKey, commissionRules, sardarjiPayments]);
+  }, [loads, period, thisMonthKey, lastMonthKey, commissionRules, sardarjiPayments, extraPayments]);
 
   const recentLoads = useMemo(() => loads.slice(0, 5), [loads]);
 
@@ -296,6 +311,41 @@ export function HomeView({
           />
         </div>
 
+        {/* Quick Buttons: Payment History (Time-wise) & Extra / Other Payment */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setPaymentHistoryOpen(true)}
+            className="w-full justify-between"
+          >
+            <span className="inline-flex items-center gap-2">
+              <History className="h-5 w-5 text-primary" />
+              <span>Payment History (Time-wise)</span>
+            </span>
+            <span className="text-sm font-semibold text-muted-foreground tabular-nums">
+              {payments.length + sardarjiPayments.length + extraPayments.length}
+            </span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setExtraPayOpen(true)}
+            className="w-full justify-between"
+          >
+            <span className="inline-flex items-center gap-2">
+              <ReceiptText className="h-5 w-5 text-primary" />
+              <span>Extra / Other Payment</span>
+            </span>
+            {metrics.periodExtraPaid > 0 && (
+              <span className="text-sm font-bold text-destructive tabular-nums">
+                {formatINRWhole(metrics.periodExtraPaid)}
+              </span>
+            )}
+          </Button>
+        </div>
+
         {/* Requested Order:
             1. Total Investment | 2. Total Transport | 3. Total Purchase | 4. Total Sales
             5. Sardarji Commission (+ Pay Sardarji) | 6. Profit | 7. Payment Due by Us | 8. You will get */}
@@ -305,9 +355,15 @@ export function HomeView({
             value={formatINRWhole(metrics.totalInvestment)}
             icon={<Wallet className="h-5 w-5" />}
             subtext={
-              metrics.periodPendingOutflow > 0
-                ? `Cash paid · Excl. ${formatINRWhole(metrics.periodPendingOutflow)} due`
-                : "Sup + Transp + Comm. paid"
+              metrics.periodExtraPaid > 0
+                ? `Incl. ${formatINRWhole(metrics.periodExtraPaid)} extra · ${
+                    metrics.periodPendingOutflow > 0
+                      ? `Excl. ${formatINRWhole(metrics.periodPendingOutflow)} due`
+                      : "All paid"
+                  }`
+                : metrics.periodPendingOutflow > 0
+                  ? `Cash paid · Excl. ${formatINRWhole(metrics.periodPendingOutflow)} due`
+                  : "Sup + Transp + Comm. paid"
             }
           />
 
@@ -341,7 +397,7 @@ export function HomeView({
             subtext={`Inc GST · ${formatTons2(metrics.periodTonsSold)}`}
           />
 
-          {/* 5. Sardarji Commission (Orange/Amber) with Pay Sardarji button */}
+          {/* 5. Sardarji Commission: Remaining BIG, Total & Paid SMALL */}
           <div className="rounded-xl border border-warning/35 bg-card p-5 flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold text-muted-foreground">
@@ -353,12 +409,16 @@ export function HomeView({
             </div>
 
             <div className="space-y-1">
-              <div className="text-[28px] font-bold text-warning tabular-nums leading-tight whitespace-nowrap">
-                {formatINRWhole(metrics.periodCommission)}
-              </div>
-              <p className="text-sm text-muted-foreground tabular-nums">
-                ₹{currentRate}/t · Paid {formatINRWhole(metrics.periodSardarjiPaid)} · Left{" "}
+              <div
+                className={`text-[28px] font-bold tabular-nums leading-tight whitespace-nowrap ${
+                  metrics.commissionRemaining > 0 ? "text-warning" : "text-positive"
+                }`}
+              >
                 {formatINRWhole(metrics.commissionRemaining)}
+              </div>
+              <p className="text-sm text-muted-foreground tabular-nums whitespace-nowrap">
+                Total {formatINRWhole(metrics.periodCommission)} · Paid{" "}
+                {formatINRWhole(metrics.periodSardarjiPaid)}
               </p>
             </div>
 
@@ -385,8 +445,11 @@ export function HomeView({
             }
             icon={<IndianRupee className="h-5 w-5" />}
             subtext={
-              <span className="tabular-nums whitespace-nowrap">
+              <span className="tabular-nums">
                 Before Sardarji: {formatINRWhole(metrics.profitBeforeSardarji)}
+                {metrics.periodExtraPaid > 0
+                  ? ` · After Extra: ${formatINRWhole(metrics.profitAfterExtra)}`
+                  : ""}
               </span>
             }
           />
@@ -498,6 +561,19 @@ export function HomeView({
         onAddPayment={onAddSardarjiPayment}
         onUpdatePayment={onUpdateSardarjiPayment}
         onDeletePayment={onDeleteSardarjiPayment}
+      />
+
+      <ExtraPaymentsPage open={extraPayOpen} onOpenChange={setExtraPayOpen} />
+
+      <PaymentHistoryPage
+        open={paymentHistoryOpen}
+        onOpenChange={setPaymentHistoryOpen}
+        loads={loads}
+        payments={payments}
+        sardarjiPayments={sardarjiPayments}
+        extraPayments={extraPayments}
+        onSelectLoad={onSelectLoad}
+        onOpenExtraPayments={() => setExtraPayOpen(true)}
       />
     </>
   );

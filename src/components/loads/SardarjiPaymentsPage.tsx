@@ -15,7 +15,13 @@ import {
   getSardarjiRateForDate,
   useCommissionRules,
 } from "@/lib/sardarji-commission";
-import { formatDateUI, formatINR2, formatINRWhole, formatTons2 } from "@/lib/formatters";
+import {
+  formatDateUI,
+  formatINR2,
+  formatINRWhole,
+  formatTimeUI,
+  formatTons2,
+} from "@/lib/formatters";
 
 interface SardarjiPaymentsPageProps {
   open: boolean;
@@ -173,13 +179,26 @@ export function SardarjiPaymentsPage({
         subtitle={`Current rate ₹${currentRate}/t · ${formatTons2(totalTonsSold)} sold`}
         maxWidthClass="max-w-2xl"
       >
-        {/* Summary Strip */}
+        {/* Summary Strip: Remaining Big First, then Total & Paid */}
         <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="rounded-xl border border-warning/35 bg-card p-4 space-y-1">
             <span className="text-sm font-semibold text-muted-foreground block">
+              Remaining to Pay
+            </span>
+            <p
+              className={`text-2xl font-bold tabular-nums whitespace-nowrap ${
+                pendingAmount > 0 ? "text-warning" : "text-positive"
+              }`}
+            >
+              {formatINRWhole(pendingAmount)}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-4 space-y-1">
+            <span className="text-sm font-semibold text-muted-foreground block">
               Total Commission
             </span>
-            <p className="text-2xl font-bold text-warning tabular-nums whitespace-nowrap">
+            <p className="text-2xl font-bold text-foreground tabular-nums whitespace-nowrap">
               {formatINRWhole(totalCommission)}
             </p>
           </div>
@@ -190,19 +209,6 @@ export function SardarjiPaymentsPage({
             </span>
             <p className="text-2xl font-bold text-foreground tabular-nums whitespace-nowrap">
               {formatINRWhole(totalPaid)}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-border bg-card p-4 space-y-1">
-            <span className="text-sm font-semibold text-muted-foreground block">
-              Pending to Pay
-            </span>
-            <p
-              className={`text-2xl font-bold tabular-nums whitespace-nowrap ${
-                pendingAmount > 0 ? "text-destructive" : "text-positive"
-              }`}
-            >
-              {formatINRWhole(pendingAmount)}
             </p>
           </div>
         </section>
@@ -332,44 +338,52 @@ export function SardarjiPaymentsPage({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {sardarjiPayments.map((p) => (
-                <div
-                  key={p.id}
-                  className="rounded-xl border border-border bg-card p-4 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-base font-bold text-foreground">
-                      {formatDateUI(p.payment_date)}
-                    </p>
-                    <p className="text-sm text-muted-foreground truncate">
-                      {p.mode}
-                      {p.reference ? ` · ${p.reference}` : ""}
-                    </p>
-                  </div>
+              {sardarjiPayments.map((p) => {
+                const timeStr = formatTimeUI(p.created_at);
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-xl border border-border bg-card p-4 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-base font-bold text-foreground">
+                        {formatDateUI(p.payment_date)}
+                        {timeStr ? (
+                          <span className="text-sm font-medium text-muted-foreground ml-1.5">
+                            · {timeStr}
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="text-sm text-muted-foreground truncate">
+                        {p.mode}
+                        {p.reference ? ` · ${p.reference}` : ""}
+                      </p>
+                    </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-base font-bold text-foreground tabular-nums whitespace-nowrap">
-                      {formatINR2(p.amount)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleStartEdit(p)}
-                      aria-label="Edit payment"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground hover:bg-secondary cursor-pointer"
-                    >
-                      <Edit className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTargetId(p.id)}
-                      aria-label="Delete payment"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-destructive hover:bg-destructive-subtle cursor-pointer"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-base font-bold text-foreground tabular-nums whitespace-nowrap">
+                        {formatINR2(p.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(p)}
+                        aria-label="Edit payment"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground hover:bg-secondary cursor-pointer"
+                      >
+                        <Edit className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTargetId(p.id)}
+                        aria-label="Delete payment"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-destructive hover:bg-destructive-subtle cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

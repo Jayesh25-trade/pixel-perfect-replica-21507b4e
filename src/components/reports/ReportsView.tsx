@@ -328,13 +328,20 @@ export function ReportsView({
           <div className="rounded-xl border border-warning/35 bg-card p-5 flex flex-col justify-between gap-2.5">
             <div className="space-y-1">
               <span className="text-sm font-semibold text-muted-foreground block">
-                Sardarji Total
+                Sardarji Commission Left
               </span>
-              <p className="text-[28px] font-bold text-warning tabular-nums whitespace-nowrap">
-                {formatINRWhole(totals.sardarjiCommission)}
+              <p
+                className={`text-[28px] font-bold tabular-nums whitespace-nowrap ${
+                  totals.sardarjiCommission - totals.sardarjiPaid > 0
+                    ? "text-warning"
+                    : "text-positive"
+                }`}
+              >
+                {formatINRWhole(Math.max(0, totals.sardarjiCommission - totals.sardarjiPaid))}
               </p>
               <p className="text-sm text-muted-foreground tabular-nums">
-                ₹{currentRate}/t · Paid {formatINRWhole(totals.sardarjiPaid)}
+                ₹{currentRate}/t · Total {formatINRWhole(totals.sardarjiCommission)} · Paid{" "}
+                {formatINRWhole(totals.sardarjiPaid)}
               </p>
             </div>
             <Button

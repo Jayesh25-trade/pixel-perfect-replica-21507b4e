@@ -136,3 +136,21 @@ export const formatPartyName = sanitizePartyName;
 export function normalizeRupeeText(text: string): string {
   return text.replace(/₹{2,}/g, "₹");
 }
+
+/**
+ * Formats an ISO timestamp's time-of-day as "6:15 PM".
+ * Returns empty string if input has no explicit time portion or is invalid.
+ */
+export function formatTimeUI(dateTimeInput: string | null | undefined): string {
+  if (!dateTimeInput) return "";
+  const trimmed = dateTimeInput.trim();
+  // Pure YYYY-MM-DD dates carry no time-of-day
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return "";
+  const d = new Date(trimmed);
+  if (isNaN(d.getTime())) return "";
+  let hours = d.getHours();
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  const suffix = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12 || 12;
+  return `${hours}:${minutes} ${suffix}`;
+}
