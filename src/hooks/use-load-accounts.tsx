@@ -1,16 +1,97 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import type { Views, Tables, TablesInsert } from "@/integrations/supabase/types";
+import type { Tables, TablesInsert } from "@/integrations/supabase/types";
 import { toast } from "sonner";
-import { validatePaymentCap } from "@/lib/calculations";
+import {
+  validatePaymentCap,
+  type Material,
+  type PartyType,
+  type PaymentKind,
+  type PaymentMode,
+} from "@/lib/calculations";
 
-export type LoadDetail = Views<"load_details_view">;
-export type MonthlyReport = Views<"monthly_reports_view">;
-export type UnsoldStock = Views<"unsold_stock_view">;
-export type PartyBalance = Views<"party_balances_view">;
-export type Party = Tables<"parties">;
-export type Payment = Tables<"payments">;
+type NonNullableFields<T> = {
+  [K in keyof T]: NonNullable<T[K]>;
+};
+
+export type LoadDetail = Omit<
+  Tables<"load_details_view">,
+  | "id"
+  | "load_date"
+  | "material"
+  | "supplier_id"
+  | "supplier_name"
+  | "tons_bought"
+  | "buy_rate"
+  | "agency_id"
+  | "agency_name"
+  | "truck_number"
+  | "tons_loaded"
+  | "freight_rate"
+  | "gst_rate"
+  | "tcs_rate"
+  | "purchase_amount"
+  | "purchase_gst"
+  | "purchase_tcs"
+  | "purchase_total"
+  | "purchase_paid"
+  | "purchase_pending"
+  | "freight_amount"
+  | "freight_paid"
+  | "freight_pending"
+  | "sale_paid"
+  | "is_overdue"
+  | "created_at"
+  | "updated_at"
+> & {
+  id: string;
+  load_date: string;
+  material: Material;
+  supplier_id: string;
+  supplier_name: string;
+  tons_bought: number;
+  buy_rate: number;
+  agency_id: string;
+  agency_name: string;
+  truck_number: string;
+  tons_loaded: number;
+  freight_rate: number;
+  gst_rate: number;
+  tcs_rate: number;
+  purchase_amount: number;
+  purchase_gst: number;
+  purchase_tcs: number;
+  purchase_total: number;
+  purchase_paid: number;
+  purchase_pending: number;
+  freight_amount: number;
+  freight_paid: number;
+  freight_pending: number;
+  sale_paid: number;
+  is_overdue: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MonthlyReport = NonNullableFields<Tables<"monthly_reports_view">>;
+export type UnsoldStock = NonNullableFields<Tables<"unsold_stock_view">>;
+export type PartyBalance = Omit<
+  Tables<"party_balances_view">,
+  "party_id" | "party_name" | "party_type" | "total_billed" | "total_paid" | "pending_balance"
+> & {
+  party_id: string;
+  party_name: string;
+  party_type: PartyType;
+  total_billed: number;
+  total_paid: number;
+  pending_balance: number;
+};
+export type Party = Omit<Tables<"parties">, "type"> & { type: PartyType };
+export type Payment = Omit<Tables<"payments">, "kind" | "mode"> & {
+  kind: PaymentKind;
+  mode: PaymentMode;
+};
 export type Settings = Tables<"settings">;
 export type AuditLog = Tables<"audit_logs">;
 
