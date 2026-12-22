@@ -6,10 +6,10 @@ export interface EmptyStateProps {
   icon: React.ReactNode;
   title: string;
   description: string;
-  actionLabel?: string;
-  onAction?: () => void;
-  secondaryAction?: React.ReactNode;
-  className?: string;
+  actionLabel?: string | undefined;
+  onAction?: (() => void) | undefined;
+  secondaryAction?: React.ReactNode | undefined;
+  className?: string | undefined;
 }
 
 export function EmptyState({
@@ -24,7 +24,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "rounded-xl border border-dashed border-border bg-card p-8 sm:p-10 text-center space-y-4",
+        "rounded-xl border border-dashed border-border bg-card p-8 text-center space-y-4",
         className,
       )}
     >
@@ -32,8 +32,8 @@ export function EmptyState({
         {icon}
       </div>
       <div className="space-y-1.5 max-w-md mx-auto">
-        <h3 className="text-lg font-semibold text-foreground">{title}</h3>
-        <p className="text-[15px] text-muted-foreground">{description}</p>
+        <h3 className="text-lg font-bold text-foreground">{title}</h3>
+        <p className="text-base text-muted-foreground">{description}</p>
       </div>
       {(actionLabel && onAction) || secondaryAction ? (
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">

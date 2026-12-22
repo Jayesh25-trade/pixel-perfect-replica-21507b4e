@@ -6,9 +6,9 @@ import {
   BarChart3,
   FileText,
   Settings as SettingsIcon,
-  WifiOff,
+  AlertCircle,
 } from "lucide-react";
-import { useOfflineStatus } from "@/lib/offline-queue";
+import { AppLogo } from "@/components/common/AppLogo";
 
 export type ActiveTab = "home" | "loads" | "challans" | "parties" | "reports" | "settings";
 
@@ -27,70 +27,71 @@ export function BottomTabBar({
 }: BottomTabBarProps) {
   return (
     <nav
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200/80 dark:border-slate-800/80 bg-card/90 backdrop-blur-xl safe-bottom no-print shadow-xl"
-      aria-label="Main Navigation"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card safe-bottom no-print"
+      aria-label="Main Menu"
     >
-      <div className="mx-auto flex max-w-lg items-center justify-around px-1 py-1.5">
+      <div className="mx-auto flex max-w-xl items-center justify-between px-1 py-1.5 gap-0.5">
         {/* 1. Home */}
         <button
           type="button"
           onClick={() => onTabChange("home")}
-          className={`flex min-h-[50px] min-w-[46px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-all ${
+          className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             activeTab === "home"
-              ? "text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10"
-              : "text-muted-foreground hover:text-foreground active:scale-95"
+              ? "text-foreground font-bold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
-          aria-label="Home Tab"
+          aria-label="Home"
         >
-          <Home className="h-5 w-5" />
-          <span className="text-[10px] leading-none">Home</span>
+          <Home className="h-5 w-5 shrink-0" />
+          <span className="text-[12px] sm:text-sm leading-none whitespace-nowrap">Home</span>
         </button>
 
-        {/* 2. Loads */}
+        {/* 2. Trucks */}
         <button
           type="button"
           onClick={() => onTabChange("loads")}
-          className={`flex min-h-[50px] min-w-[46px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-all ${
+          className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             activeTab === "loads"
-              ? "text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10"
-              : "text-muted-foreground hover:text-foreground active:scale-95"
+              ? "text-foreground font-bold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
-          aria-label="Loads Tab"
+          aria-label="Trucks"
         >
-          <Truck className="h-5 w-5" />
-          <span className="text-[10px] leading-none">Trucks</span>
+          <Truck className="h-5 w-5 shrink-0" />
+          <span className="text-[12px] sm:text-sm leading-none whitespace-nowrap">Trucks</span>
         </button>
 
-        {/* 3. Center Elevated + New Load */}
-        <div className="flex flex-1 items-center justify-center px-0.5">
-          <button
-            type="button"
-            onClick={onNewLoadClick}
-            style={{ background: "linear-gradient(135deg, #059669 0%, #0d9488 100%)" }}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-500/30 transition-transform active:scale-90 hover:brightness-105 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
-            aria-label="Create New Load"
-          >
-            <Plus className="h-6 w-6 stroke-[2.5]" />
-          </button>
-        </div>
+        {/* 3. Add (+) */}
+        <button
+          type="button"
+          onClick={onNewLoadClick}
+          className="flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 text-primary font-semibold hover:bg-positive-subtle transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Add New Load"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+          </span>
+          <span className="text-[12px] sm:text-sm leading-none whitespace-nowrap">Add</span>
+        </button>
 
         {/* 4. Challans */}
         <button
           type="button"
           onClick={() => onTabChange("challans")}
-          className={`relative flex min-h-[50px] min-w-[46px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-all ${
+          className={`relative flex min-h-12 flex-[1.2] flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             activeTab === "challans"
-              ? "text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10"
-              : "text-muted-foreground hover:text-foreground active:scale-95"
+              ? "text-foreground font-bold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
-          aria-label="Challans Tab"
+          aria-label="Challans"
         >
-          <FileText className="h-5 w-5" />
-          <span className="text-[10px] leading-none">Challans</span>
+          <FileText className="h-5 w-5 shrink-0" />
+          <span className="text-[12px] sm:text-sm leading-none whitespace-nowrap">Challans</span>
           {pendingChallansCount > 0 && (
-            <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-black text-white">
-              {pendingChallansCount}
-            </span>
+            <span
+              className="absolute top-1 right-1.5 h-2 w-2 rounded-full bg-warning"
+              aria-hidden="true"
+            />
           )}
         </button>
 
@@ -98,30 +99,30 @@ export function BottomTabBar({
         <button
           type="button"
           onClick={() => onTabChange("parties")}
-          className={`flex min-h-[50px] min-w-[46px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-all ${
+          className={`flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             activeTab === "parties"
-              ? "text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10"
-              : "text-muted-foreground hover:text-foreground active:scale-95"
+              ? "text-foreground font-bold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
-          aria-label="Parties Tab"
+          aria-label="Parties"
         >
-          <Users className="h-5 w-5" />
-          <span className="text-[10px] leading-none font-medium">Parties</span>
+          <Users className="h-5 w-5 shrink-0" />
+          <span className="text-[12px] sm:text-sm leading-none whitespace-nowrap">Parties</span>
         </button>
 
         {/* 6. Reports */}
         <button
           type="button"
           onClick={() => onTabChange("reports")}
-          className={`flex min-h-[50px] min-w-[46px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-all ${
+          className={`flex min-h-12 flex-[1.1] flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             activeTab === "reports"
-              ? "text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10"
-              : "text-muted-foreground hover:text-foreground active:scale-95"
+              ? "text-foreground font-bold bg-secondary"
+              : "text-muted-foreground hover:text-foreground"
           }`}
-          aria-label="Reports Tab"
+          aria-label="Reports"
         >
-          <BarChart3 className="h-5 w-5" />
-          <span className="text-[10px] leading-none font-medium">Reports</span>
+          <BarChart3 className="h-5 w-5 shrink-0" />
+          <span className="text-[12px] sm:text-sm leading-none whitespace-nowrap">Reports</span>
         </button>
       </div>
     </nav>
@@ -134,6 +135,7 @@ export function AppHeader({
   onTabChange,
   onNewLoadClick,
   pendingChallansCount = 0,
+  saveError,
 }: {
   onSettingsClick: () => void;
   activeTab?: ActiveTab;
@@ -141,140 +143,101 @@ export function AppHeader({
   onNewLoadClick?: () => void;
   realtimeStatus?: unknown;
   pendingChallansCount?: number | undefined;
+  saveError?: string | null | undefined;
 }) {
-  const { isOnline, queueCount } = useOfflineStatus();
-
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-card/90 px-4 md:px-8 py-3 backdrop-blur-xl safe-top no-print shadow-xs">
-      <div className="mx-auto flex max-w-7xl items-center justify-between">
-        {/* Brand */}
-        <div className="flex items-center gap-3">
-          <div
-            style={{ background: "linear-gradient(135deg, #059669 0%, #0d9488 100%)" }}
-            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 font-black text-white text-sm shadow-md shadow-emerald-600/25"
-          >
-            AT
-          </div>
-          <div>
-            <h1 className="text-base font-black tracking-tight leading-tight">Aarav Traders</h1>
-            <p className="text-[11px] text-muted-foreground font-semibold">
-              Coal & Biomass Logistics
-            </p>
-          </div>
-        </div>
+    <header className="sticky top-0 z-30 border-b border-border bg-card safe-top no-print">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
+        {/* Left: AT Logo + Aarav Traders */}
+        <button
+          type="button"
+          onClick={() => onTabChange?.("home")}
+          className="flex items-center gap-3 text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+        >
+          <AppLogo size="md" />
+          <span className="text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
+            Aarav Traders
+          </span>
+        </button>
 
-        {/* Desktop Navigation Tabs (Visible on MD+, hidden on mobile) */}
+        {/* Desktop Nav Tabs (lg+) */}
         {onTabChange && (
-          <nav className="hidden md:flex items-center gap-1 bg-muted/60 p-1 rounded-2xl border border-border/60">
-            <button
-              type="button"
-              onClick={() => onTabChange("home")}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                activeTab === "home"
-                  ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-xs border border-border/80"
-                  : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-              }`}
-            >
-              <Home className="h-4 w-4" />
-              <span>Home</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onTabChange("loads")}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                activeTab === "loads"
-                  ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-xs border border-border/80"
-                  : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-              }`}
-            >
-              <Truck className="h-4 w-4" />
-              <span>Trucks</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onTabChange("challans")}
-              className={`relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                activeTab === "challans"
-                  ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-xs border border-border/80"
-                  : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-              }`}
-            >
-              <FileText className="h-4 w-4" />
-              <span>Aarav Challans</span>
-              {pendingChallansCount > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-black text-white">
-                  {pendingChallansCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onTabChange("parties")}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                activeTab === "parties"
-                  ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-xs border border-border/80"
-                  : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-              }`}
-            >
-              <Users className="h-4 w-4" />
-              <span>Parties</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onTabChange("reports")}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                activeTab === "reports"
-                  ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-xs border border-border/80"
-                  : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-              }`}
-            >
-              <BarChart3 className="h-4 w-4" />
-              <span>Reports</span>
-            </button>
+          <nav className="hidden lg:flex items-center gap-1" aria-label="Primary Navigation">
+            {(
+              [
+                { id: "home", label: "Home", icon: Home },
+                { id: "loads", label: "Trucks", icon: Truck },
+                { id: "challans", label: "Challans", icon: FileText },
+                { id: "parties", label: "Parties", icon: Users },
+                { id: "reports", label: "Reports", icon: BarChart3 },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onTabChange(item.id)}
+                  className={`relative inline-flex items-center gap-2 rounded-lg px-3.5 h-12 text-base font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    isActive
+                      ? "bg-secondary text-foreground font-semibold"
+                      : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.label}</span>
+                  {item.id === "challans" && pendingChallansCount > 0 && (
+                    <span className="rounded-full bg-warning-subtle px-2 py-0.5 text-sm font-semibold text-warning tabular-nums leading-none">
+                      {pendingChallansCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
         )}
 
-        {/* Right Side: Action + Status + Settings */}
-        <div className="flex items-center gap-2.5">
-          {/* Desktop New Load Action Button */}
+        {/* Right: Desktop Add Button (if needed) + Settings Icon */}
+        <div className="flex items-center gap-2 shrink-0">
           {onNewLoadClick && (
             <button
               type="button"
               onClick={onNewLoadClick}
-              style={{ background: "linear-gradient(135deg, #059669 0%, #0d9488 100%)" }}
-              className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/20 hover:brightness-105 active:scale-95 transition-all"
+              className="hidden lg:inline-flex items-center gap-2 rounded-lg bg-primary px-4 h-12 text-base font-semibold text-primary-foreground hover:bg-primary-hover transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring whitespace-nowrap"
             >
-              <Plus className="h-4 w-4 stroke-[2.5]" />
-              <span>New Consignment</span>
+              <Plus className="h-5 w-5" />
+              <span>Add Load</span>
             </button>
-          )}
-
-          {!isOnline ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-bold text-amber-600 dark:text-amber-400 border border-amber-500/20">
-              <WifiOff className="h-3 w-3" />
-              Offline {queueCount > 0 ? `(${queueCount})` : ""}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 shadow-xs">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              Auto-Saved
-            </span>
           )}
 
           <button
             type="button"
             onClick={onSettingsClick}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 dark:border-slate-800 bg-card text-foreground transition-all hover:bg-muted active:scale-95 touch-target shadow-xs"
+            className={`inline-flex h-12 w-12 items-center justify-center rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              activeTab === "settings"
+                ? "border-foreground bg-secondary text-foreground"
+                : "border-border bg-card text-foreground hover:bg-secondary"
+            }`}
             aria-label="Settings"
           >
-            <SettingsIcon className="h-4 w-4 text-muted-foreground" />
+            <SettingsIcon className="h-5 w-5" />
           </button>
         </div>
       </div>
+
+      {/* Show a message ONLY if saving fails */}
+      {saveError && (
+        <div
+          role="alert"
+          className="border-t border-destructive/25 bg-destructive-subtle px-4 py-2 text-sm font-medium text-destructive"
+        >
+          <div className="mx-auto max-w-6xl flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{saveError}</span>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

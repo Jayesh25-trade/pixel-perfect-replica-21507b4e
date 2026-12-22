@@ -4,12 +4,11 @@ import { cn } from "@/lib/utils";
 export interface StatCardProps {
   label: string;
   value: React.ReactNode;
-  subtext?: React.ReactNode;
-  icon?: React.ReactNode;
-  variant?: "default" | "hero";
-  emphasize?: boolean;
-  onClick?: () => void;
-  className?: string;
+  subtext?: React.ReactNode | undefined;
+  icon?: React.ReactNode | undefined;
+  tone?: "default" | "receive" | "pay";
+  onClick?: (() => void) | undefined;
+  className?: string | undefined;
 }
 
 export function StatCard({
@@ -17,44 +16,31 @@ export function StatCard({
   value,
   subtext,
   icon,
-  variant = "default",
-  emphasize = false,
+  tone = "default",
   onClick,
   className,
 }: StatCardProps) {
-  const isHero = variant === "hero";
   const Comp = onClick ? "button" : "div";
 
   return (
     <Comp
       {...(onClick ? { type: "button" as const, onClick } : {})}
       className={cn(
-        "rounded-xl border p-5 sm:p-6 text-left transition-colors flex flex-col justify-between gap-3",
-        isHero
-          ? "border-primary bg-primary text-primary-foreground"
-          : "border-border bg-card text-card-foreground",
-        emphasize && !isHero && "border-primary/40",
+        "rounded-xl border border-border bg-card p-5 text-left transition-colors flex flex-col justify-between gap-2.5 w-full",
         onClick &&
-          "cursor-pointer hover:border-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          "cursor-pointer hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         className,
       )}
     >
       <div className="flex items-center justify-between gap-2 w-full">
-        <span
-          className={cn(
-            "text-[13px] font-semibold uppercase tracking-wide",
-            isHero ? "text-primary-foreground/85" : "text-muted-foreground",
-          )}
-        >
-          {label}
-        </span>
+        <span className="text-sm font-semibold text-muted-foreground">{label}</span>
         {icon && (
           <span
             className={cn(
               "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-              isHero
-                ? "bg-primary-foreground/15 text-primary-foreground"
-                : "bg-secondary text-foreground",
+              tone === "receive" && "bg-positive-subtle text-positive",
+              tone === "pay" && "bg-destructive-subtle text-destructive",
+              tone === "default" && "bg-secondary text-foreground",
             )}
           >
             {icon}
@@ -62,27 +48,18 @@ export function StatCard({
         )}
       </div>
 
-      <div className="space-y-1.5 w-full">
+      <div className="space-y-1 w-full">
         <div
           className={cn(
-            "font-semibold tracking-tight tabular-nums leading-tight",
-            isHero || emphasize ? "text-[28px] sm:text-[32px]" : "text-[28px]",
-            isHero ? "text-primary-foreground" : "text-foreground",
+            "text-[28px] font-bold tracking-tight tabular-nums leading-tight whitespace-nowrap",
+            tone === "receive" && "text-positive",
+            tone === "pay" && "text-destructive",
+            tone === "default" && "text-foreground",
           )}
         >
           {value}
         </div>
-
-        {subtext && (
-          <div
-            className={cn(
-              "text-sm leading-normal",
-              isHero ? "text-primary-foreground/85" : "text-muted-foreground",
-            )}
-          >
-            {subtext}
-          </div>
-        )}
+        {subtext && <p className="text-sm text-muted-foreground leading-normal">{subtext}</p>}
       </div>
     </Comp>
   );

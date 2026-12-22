@@ -3,6 +3,7 @@ import autoTable from "jspdf-autotable";
 import type { LoadDetail } from "@/hooks/use-load-accounts";
 import { formatTons, formatDate, computeSardarjiCommission } from "@/lib/calculations";
 import { ensureRobotoFonts } from "./pdfFontLoader";
+import { drawAtLogoPdf } from "./pdfLogo";
 
 /**
  * Format currency with Indian grouping and exactly 2 decimal places.
@@ -325,19 +326,22 @@ export async function exportLoadsToPdf(loads: LoadDetail[], title = "Complete CA
   doc.setTextColor(...cNavy);
   doc.text("GSTIN: 27AKIPM5661P1ZE", pageW - marginR, y, { align: "right" });
 
-  y += 5.5;
+  y += 4;
+  drawAtLogoPdf(doc, marginL, y - 1, 10);
 
-  // Firm Name (Bold Navy, 20pt)
+  y += 3.5;
+
+  // Firm Name (Bold Navy, 19pt)
   doc.setFont(activeFont, "bold");
-  doc.setFontSize(20);
+  doc.setFontSize(19);
   doc.setTextColor(...cNavy);
-  doc.text("AARAV TRADERS", marginL, y);
+  doc.text("AARAV TRADERS", marginL + 13, y);
 
   // Document Title (Right)
   doc.setFontSize(12);
   doc.text("Monthly CA Trading & Tax Register", pageW - marginR, y, { align: "right" });
 
-  y += 5;
+  y += 6.5;
 
   // Firm Address & Scope (Right)
   doc.setFont(activeFont, "normal");

@@ -12,7 +12,6 @@ export interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   ariaLabel?: string;
-  size?: "sm" | "md";
   className?: string;
 }
 
@@ -21,7 +20,6 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   ariaLabel = "Options",
-  size = "md",
   className,
 }: SegmentedControlProps<T>) {
   return (
@@ -43,10 +41,9 @@ export function SegmentedControl<T extends string>({
             aria-selected={isActive}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "inline-flex items-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              size === "sm" ? "px-3.5 py-2 text-sm min-h-10" : "px-4 py-2 text-sm min-h-11",
+              "inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold min-h-10 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isActive
-                ? "bg-primary text-primary-foreground font-semibold"
+                ? "bg-card text-foreground border border-border"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -54,10 +51,8 @@ export function SegmentedControl<T extends string>({
             {opt.badge !== undefined && opt.badge !== null && (
               <span
                 className={cn(
-                  "rounded-full px-2 py-0.5 text-[13px] tabular-nums leading-none font-semibold",
-                  isActive
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "bg-card text-muted-foreground",
+                  "rounded-full px-2 py-0.5 text-sm tabular-nums leading-none font-semibold",
+                  isActive ? "bg-secondary text-foreground" : "bg-card text-muted-foreground",
                 )}
               >
                 {opt.badge}

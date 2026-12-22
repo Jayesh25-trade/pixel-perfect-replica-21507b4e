@@ -1,20 +1,20 @@
 import { useState, useEffect, useMemo } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ArrowLeft, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { LoadDetail, Party, Settings } from "@/hooks/use-load-accounts";
 import type { TablesInsert } from "@/integrations/supabase/types";
-import { formatINR, formatTons, computeSardarjiCommission } from "@/lib/calculations";
-import { Truck, Save, AlertCircle } from "lucide-react";
+import { computeSardarjiCommission } from "@/lib/calculations";
+import {
+  formatDateUI,
+  formatINR2,
+  formatINRWhole,
+  formatPartyName,
+  formatTons2,
+  formatTruckNo,
+} from "@/lib/formatters";
 
 interface EditLoadModalProps {
   open: boolean;
@@ -23,7 +23,10 @@ interface EditLoadModalProps {
   parties: Party[];
   settings?: Settings | undefined;
   onUpdateLoad: (id: string, updates: Partial<TablesInsert<"loads">>) => Promise<void>;
+  onSoftDelete?: ((id: string) => Promise<void>) | undefined;
 }
+
+const STEP_LABELS = ["1. Purchase", "2. Transport", "3. Sale", "4. Check & Save"] as const;
 
 export function EditLoadModal({
   open,
@@ -32,7 +35,9 @@ export function EditLoadModal({
   parties,
   settings,
   onUpdateLoad,
+  onSoftDelete,
 }: EditLoadModalProps) {
+  const [step, setStep] = useState(1);
   const [loadDate, setLoadDate] = useState("");
   const [material, setMaterial] = useState<"coal" | "briquette">("coal");
   const [supplierId, setSupplierId] = useState("");
@@ -53,15 +58,16 @@ export function EditLoadModal({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  // Filter parties by category
   const suppliers = useMemo(() => parties.filter((p) => p.type === "supplier"), [parties]);
   const agencies = useMemo(() => parties.filter((p) => p.type === "agency"), [parties]);
   const buyers = useMemo(() => parties.filter((p) => p.type === "buyer"), [parties]);
 
-  // Sync state whenever load changes or dialog opens
   useEffect(() => {
     if (load && open) {
+      setStep(1);
       setLoadDate(load.load_date || "");
       setMaterial(load.material || "coal");
       setSupplierId(load.supplier_id || "");
@@ -73,18 +79,17 @@ export function EditLoadModal({
       setTonsLoaded(load.tons_loaded?.toString() || "");
       setFreightRate(load.freight_rate?.toString() || "");
 
-      const sold = !!load.sale_date;
+      const sold = Boolean(load.sale_date);
       setIsSold(sold);
       setBuyerId(load.buyer_id || "");
-      setSaleDate(load.sale_date || "");
-      setTonsReceived(load.tons_received?.toString() || "");
+      setSaleDate(load.sale_date || new Date().toISOString().split("T")[0]!);
+      setTonsReceived(load.tons_received?.toString() || load.tons_bought?.toString() || "");
       setSaleRate(load.sale_rate?.toString() || "");
       setCreditDays(load.credit_days?.toString() || "30");
       setErrorMsg(null);
     }
   }, [load, open]);
 
-  // Dynamic calculations preview
   const preview = useMemo(() => {
     const tb = parseFloat(tonsBought) || 0;
     const br = parseFloat(buyRate) || 0;
@@ -109,28 +114,22 @@ export function EditLoadModal({
         ? Math.round((purchaseAmount + purchaseGst) * (tcsRate / 100) * 100) / 100
         : 0;
     const purchaseTotal = Math.round((purchaseAmount + purchaseGst + purchaseTcs) * 100) / 100;
-
     const freightTotal = Math.round(tl * fr * 100) / 100;
 
     let saleAmount = 0;
     let saleGst = 0;
     let saleTotal = 0;
     let profit = 0;
-    let profitPerTon = 0;
     let sardarjiComm = 0;
     let netProfit = 0;
-    let netProfitPerTon = 0;
 
     if (isSold && tr > 0 && sr > 0) {
       saleAmount = Math.round(tr * sr * 100) / 100;
       saleGst = Math.round(saleAmount * (gstRate / 100) * 100) / 100;
       saleTotal = Math.round((saleAmount + saleGst) * 100) / 100;
       profit = Math.round((saleAmount - purchaseAmount - freightTotal) * 100) / 100;
-      profitPerTon = Math.round((profit / tr) * 100) / 100;
-      // Sardarji commission is ₹100 per ton on sold weight (e.g. 20 t -> ₹2,000)
       sardarjiComm = computeSardarjiCommission(tr);
       netProfit = Math.round((profit - sardarjiComm) * 100) / 100;
-      netProfitPerTon = Math.round((netProfit / tr) * 100) / 100;
     }
 
     return {
@@ -144,11 +143,8 @@ export function EditLoadModal({
       saleAmount,
       saleGst,
       saleTotal,
-      profit,
-      profitPerTon,
       sardarjiComm,
       netProfit,
-      netProfitPerTon,
     };
   }, [
     tonsBought,
@@ -163,79 +159,41 @@ export function EditLoadModal({
     load,
   ]);
 
-  if (!load) return null;
+  if (!load || !open) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-
+  const validateAll = (): string | null => {
     const tb = parseFloat(tonsBought);
     const br = parseFloat(buyRate);
     const tl = parseFloat(tonsLoaded);
     const fr = parseFloat(freightRate);
 
-    if (!loadDate) {
-      setErrorMsg("Load Date is required.");
-      return;
-    }
-    if (!supplierId) {
-      setErrorMsg("Please select a Supplier.");
-      return;
-    }
-    if (isNaN(tb) || tb <= 0) {
-      setErrorMsg("Tons Bought must be greater than 0.");
-      return;
-    }
-    if (isNaN(br) || br <= 0) {
-      setErrorMsg("Buy Rate must be greater than 0.");
-      return;
-    }
-    if (!agencyId) {
-      setErrorMsg("Please select a Transport Agency.");
-      return;
-    }
-    if (!truckNumber.trim()) {
-      setErrorMsg("Truck Number is required.");
-      return;
-    }
-    if (isNaN(tl) || tl <= 0) {
-      setErrorMsg("Tons Loaded must be greater than 0.");
-      return;
-    }
-    if (isNaN(fr) || fr < 0) {
-      setErrorMsg("Freight Rate must be 0 or greater.");
-      return;
-    }
-
-    let tr: number | null = null;
-    let sr: number | null = null;
-    let sDate: string | null = null;
-    let bId: string | null = null;
-    let cd: number | null = null;
+    if (!loadDate) return "Please select load date.";
+    if (!supplierId) return "Please choose a supplier.";
+    if (isNaN(tb) || tb <= 0) return "Please enter weight bought in tons.";
+    if (isNaN(br) || br <= 0) return "Please enter buy rate per ton.";
+    if (!truckNumber.trim()) return "Please enter truck number.";
+    if (!agencyId) return "Please choose a transporter.";
+    if (isNaN(tl) || tl <= 0) return "Please enter loaded weight in tons.";
+    if (isNaN(fr) || fr < 0) return "Please enter freight rate.";
 
     if (isSold) {
-      if (!buyerId) {
-        setErrorMsg("Please select a Buyer for the sold load.");
-        return;
-      }
-      if (!saleDate) {
-        setErrorMsg("Sale Date is required when load is sold.");
-        return;
-      }
-      tr = parseFloat(tonsReceived);
-      sr = parseFloat(saleRate);
-      if (isNaN(tr) || tr <= 0) {
-        setErrorMsg("Tons Received must be greater than 0.");
-        return;
-      }
-      if (isNaN(sr) || sr <= 0) {
-        setErrorMsg("Sale Rate must be greater than 0.");
-        return;
-      }
-      bId = buyerId;
-      sDate = saleDate;
-      cd = parseInt(creditDays, 10) || 30;
+      if (!buyerId) return "Please choose a buyer.";
+      if (!saleDate) return "Please select sale date.";
+      const tr = parseFloat(tonsReceived);
+      const sr = parseFloat(saleRate);
+      if (isNaN(tr) || tr <= 0) return "Please enter weight received in tons.";
+      if (isNaN(sr) || sr <= 0) return "Please enter sale rate per ton.";
     }
+    return null;
+  };
+
+  const handleSave = async () => {
+    const err = validateAll();
+    if (err) {
+      setErrorMsg(err);
+      return;
+    }
+    setErrorMsg(null);
 
     try {
       setIsSubmitting(true);
@@ -243,436 +201,561 @@ export function EditLoadModal({
         load_date: loadDate,
         material,
         supplier_id: supplierId,
-        tons_bought: tb,
-        buy_rate: br,
+        tons_bought: parseFloat(tonsBought),
+        buy_rate: parseFloat(buyRate),
         agency_id: agencyId,
         truck_number: truckNumber.toUpperCase().trim(),
-        tons_loaded: tl,
-        freight_rate: fr,
-        buyer_id: bId,
-        sale_date: sDate,
-        tons_received: tr,
-        sale_rate: sr,
-        credit_days: cd,
+        tons_loaded: parseFloat(tonsLoaded),
+        freight_rate: parseFloat(freightRate),
+        buyer_id: isSold ? buyerId : null,
+        sale_date: isSold ? saleDate : null,
+        tons_received: isSold ? parseFloat(tonsReceived) : null,
+        sale_rate: isSold ? parseFloat(saleRate) : null,
+        credit_days: isSold ? parseInt(creditDays, 10) || 30 : null,
       });
-
       onOpenChange(false);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setErrorMsg(msg);
+    } catch (e: unknown) {
+      setErrorMsg(e instanceof Error ? e.message : "Could not save changes.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleDelete = async () => {
+    if (!onSoftDelete) return;
+    try {
+      setDeleting(true);
+      await onSoftDelete(load.id);
+      setConfirmDeleteOpen(false);
+      onOpenChange(false);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const supplierName = formatPartyName(suppliers.find((s) => s.id === supplierId)?.name ?? "");
+  const agencyName = formatPartyName(agencies.find((a) => a.id === agencyId)?.name ?? "");
+  const buyerName = formatPartyName(buyers.find((b) => b.id === buyerId)?.name ?? "");
+  const tbNum = parseFloat(tonsBought) || 0;
+  const trNum = parseFloat(tonsReceived) || 0;
+  const weightDiffKg = isSold && tbNum > 0 && trNum > 0 ? Math.round((tbNum - trNum) * 1000) : 0;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[92vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex items-center gap-2">
-            <Truck className="h-5 w-5 text-primary" />
-            <DialogTitle className="text-base font-extrabold">
-              Edit Load · {load.truck_number}
-            </DialogTitle>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Update load rates, quantities, parties, or sale information.
-          </p>
-        </DialogHeader>
-
-        {errorMsg && (
-          <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4 pt-1 text-xs">
-          {/* MATERIAL & DATE */}
-          <div className="rounded-xl border border-border bg-card p-3 space-y-3">
-            <span className="font-bold text-foreground block uppercase text-[11px] tracking-wider">
-              Basic Load Info
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <Label htmlFor="edit-load-date" className="text-[11px]">
-                  Load Date
-                </Label>
-                <Input
-                  id="edit-load-date"
-                  type="date"
-                  value={loadDate}
-                  onChange={(e) => setLoadDate(e.target.value)}
-                  className="min-h-10 text-xs"
-                  required
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="edit-material" className="text-[11px]">
-                  Material Type
-                </Label>
-                <Select
-                  value={material}
-                  onValueChange={(val: "coal" | "briquette") => setMaterial(val)}
-                >
-                  <SelectTrigger id="edit-material" className="min-h-10 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="coal">Coal (18% GST + 2% TCS)</SelectItem>
-                    <SelectItem value="briquette">Briquette (5% GST, No TCS)</SelectItem>
-                  </SelectContent>
-                </Select>
+    <>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-50 flex flex-col bg-background text-foreground"
+      >
+        <header className="shrink-0 border-b border-border bg-card safe-top">
+          <div className="mx-auto flex min-h-16 max-w-2xl items-center justify-between gap-3 px-4 py-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => (step > 1 ? setStep(step - 1) : onOpenChange(false))}
+                aria-label="Back"
+                className="inline-flex h-12 min-w-12 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-base font-semibold text-foreground hover:bg-secondary cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="h-5 w-5" />
+                <span className="hidden sm:inline">Back</span>
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-bold truncate">
+                  Edit {formatTruckNo(load.truck_number)}
+                </h1>
+                <p className="text-sm text-muted-foreground truncate">
+                  Step {step} of 4 · {STEP_LABELS[step - 1]}
+                </p>
               </div>
             </div>
+
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => onOpenChange(false)}
+              className="text-muted-foreground"
+            >
+              Close
+            </Button>
           </div>
 
-          {/* 1. PURCHASE SECTION */}
-          <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
-            <div className="flex items-center justify-between border-b border-border pb-1.5">
-              <span className="font-bold text-foreground uppercase text-[11px] tracking-wider">
-                1. Purchase (Supplier)
-              </span>
-              <span className="font-mono text-muted-foreground font-semibold">
-                Bill: {formatINR(preview.purchaseTotal)}
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="edit-supplier" className="text-[11px]">
-                Supplier
-              </Label>
-              <Select value={supplierId} onValueChange={setSupplierId}>
-                <SelectTrigger id="edit-supplier" className="min-h-10 text-xs">
-                  <SelectValue placeholder="Select supplier" />
-                </SelectTrigger>
-                <SelectContent>
-                  {suppliers.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <Label htmlFor="edit-tons-bought" className="text-[11px]">
-                  Tons Bought (t)
-                </Label>
-                <Input
-                  id="edit-tons-bought"
-                  type="number"
-                  step="0.001"
-                  min="0.001"
-                  value={tonsBought}
-                  onChange={(e) => setTonsBought(e.target.value)}
-                  className="min-h-10 text-xs font-mono"
-                  required
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="edit-buy-rate" className="text-[11px]">
-                  Buy Rate (₹/t)
-                </Label>
-                <Input
-                  id="edit-buy-rate"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={buyRate}
-                  onChange={(e) => setBuyRate(e.target.value)}
-                  className="min-h-10 text-xs font-mono"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="rounded-lg bg-muted/40 p-2 space-y-1 text-[11px] font-mono text-muted-foreground">
-              <div className="flex justify-between">
-                <span>Base Amount:</span>
-                <span className="font-medium text-foreground">
-                  {formatINR(preview.purchaseAmount)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Input GST ({preview.gstRate}%):</span>
-                <span className="font-medium text-foreground">
-                  {formatINR(preview.purchaseGst)}
-                </span>
-              </div>
-              {preview.purchaseTcs > 0 && (
-                <div className="flex justify-between text-foreground font-semibold">
-                  <span>TCS ({preview.tcsRate}% on Coal):</span>
-                  <span>{formatINR(preview.purchaseTcs)}</span>
-                </div>
-              )}
+          <div className="mx-auto max-w-2xl px-4 pb-3">
+            <div className="grid grid-cols-4 gap-1.5">
+              {STEP_LABELS.map((label, i) => {
+                const stepNum = i + 1;
+                const isActive = step === stepNum;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setStep(stepNum);
+                    }}
+                    className={`rounded-lg py-2 px-1.5 text-center text-sm font-semibold transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-secondary text-foreground hover:bg-secondary/80"
+                    }`}
+                  >
+                    <span className="block truncate">{label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+        </header>
 
-          {/* 2. FREIGHT SECTION */}
-          <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
-            <div className="flex items-center justify-between border-b border-border pb-1.5">
-              <span className="font-bold text-foreground uppercase text-[11px] tracking-wider">
-                2. Transport (Agency)
-              </span>
-              <span className="font-mono text-muted-foreground font-semibold">
-                Freight: {formatINR(preview.freightTotal)}
-              </span>
-            </div>
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-2xl px-4 py-5 space-y-5 pb-32">
+            {errorMsg && (
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive-subtle p-4 flex items-start gap-2.5 text-base text-destructive"
+              >
+                <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
 
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <Label htmlFor="edit-agency" className="text-[11px]">
-                  Transporter Agency
-                </Label>
-                <Select value={agencyId} onValueChange={setAgencyId}>
-                  <SelectTrigger id="edit-agency" className="min-h-10 text-xs">
-                    <SelectValue placeholder="Select agency" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {agencies.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.name}
-                      </SelectItem>
+            {step === 1 && (
+              <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+                <h2 className="text-lg font-bold">1. Purchase Details</h2>
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-semibold">Material</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["coal", "briquette"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setMaterial(m)}
+                        className={`h-12 rounded-lg border text-base font-semibold cursor-pointer ${
+                          material === m
+                            ? "border-foreground bg-secondary text-foreground"
+                            : "border-border bg-card text-muted-foreground"
+                        }`}
+                      >
+                        {m === "coal" ? "Coal" : "Biomass Briquette"}
+                      </button>
                     ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1">
-                <Label htmlFor="edit-truck" className="text-[11px]">
-                  Truck Number
-                </Label>
-                <Input
-                  id="edit-truck"
-                  type="text"
-                  placeholder="e.g. MH-12-AB-1234"
-                  value={truckNumber}
-                  onChange={(e) => setTruckNumber(e.target.value)}
-                  className="min-h-10 text-xs uppercase font-mono font-bold"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <Label htmlFor="edit-tons-loaded" className="text-[11px]">
-                  Tons Loaded (t)
-                </Label>
-                <Input
-                  id="edit-tons-loaded"
-                  type="number"
-                  step="0.001"
-                  min="0.001"
-                  value={tonsLoaded}
-                  onChange={(e) => setTonsLoaded(e.target.value)}
-                  className="min-h-10 text-xs font-mono"
-                  required
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="edit-freight-rate" className="text-[11px]">
-                  Freight Rate (₹/t)
-                </Label>
-                <Input
-                  id="edit-freight-rate"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={freightRate}
-                  onChange={(e) => setFreightRate(e.target.value)}
-                  className="min-h-10 text-xs font-mono"
-                  required
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 3. SALE & DELIVERY SECTION */}
-          <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
-            <div className="flex items-center justify-between border-b border-border pb-1.5">
-              <div className="flex items-center gap-2">
-                <Switch id="edit-is-sold" checked={isSold} onCheckedChange={setIsSold} />
-                <Label
-                  htmlFor="edit-is-sold"
-                  className="font-bold text-foreground uppercase text-[11px] tracking-wider cursor-pointer"
-                >
-                  3. Sold & Delivered?
-                </Label>
-              </div>
-              {isSold && (
-                <div className="text-right">
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400 font-bold text-xs block">
-                    Net: {formatINR(preview.netProfit)}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground block">
-                    (-{formatINR(preview.sardarjiComm)} @ ₹100/t)
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {isSold && (
-              <div className="space-y-2.5 pt-1">
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="edit-buyer" className="text-[11px]">
-                      Buyer
-                    </Label>
-                    <Select value={buyerId} onValueChange={setBuyerId}>
-                      <SelectTrigger id="edit-buyer" className="min-h-10 text-xs">
-                        <SelectValue placeholder="Select buyer" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {buyers.map((b) => (
-                          <SelectItem key={b.id} value={b.id}>
-                            {b.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="edit-sale-date" className="text-[11px]">
-                      Sale Date
-                    </Label>
-                    <Input
-                      id="edit-sale-date"
-                      type="date"
-                      value={saleDate}
-                      onChange={(e) => setSaleDate(e.target.value)}
-                      className="min-h-10 text-xs"
-                      required={isSold}
-                    />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="edit-tons-received" className="text-[11px]">
-                      Tons Recv
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-load-date" className="text-sm font-semibold">
+                    Load Date
+                  </Label>
+                  <Input
+                    id="edit-load-date"
+                    type="date"
+                    value={loadDate}
+                    onChange={(e) => setLoadDate(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-supplier" className="text-sm font-semibold">
+                    Supplier
+                  </Label>
+                  <select
+                    id="edit-supplier"
+                    value={supplierId}
+                    onChange={(e) => setSupplierId(e.target.value)}
+                    className="flex h-12 min-h-12 w-full rounded-lg border border-input bg-card px-3.5 py-2 text-base text-foreground"
+                  >
+                    <option value="">Select Supplier</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {formatPartyName(s.name)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-tons-bought" className="text-sm font-semibold">
+                      Weight Bought (Tons)
                     </Label>
                     <Input
-                      id="edit-tons-received"
+                      id="edit-tons-bought"
                       type="number"
+                      inputMode="decimal"
                       step="0.001"
-                      min="0.001"
-                      value={tonsReceived}
-                      onChange={(e) => setTonsReceived(e.target.value)}
-                      className="min-h-10 text-xs font-mono"
-                      required={isSold}
+                      value={tonsBought}
+                      onChange={(e) => setTonsBought(e.target.value)}
                     />
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="edit-sale-rate" className="text-[11px]">
-                      Sale Rate
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-buy-rate" className="text-sm font-semibold">
+                      Buy Rate (₹ per ton)
                     </Label>
                     <Input
-                      id="edit-sale-rate"
+                      id="edit-buy-rate"
                       type="number"
+                      inputMode="decimal"
                       step="0.01"
-                      min="0.01"
-                      value={saleRate}
-                      onChange={(e) => setSaleRate(e.target.value)}
-                      className="min-h-10 text-xs font-mono"
-                      required={isSold}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="edit-credit-days" className="text-[11px]">
-                      Credit Days
-                    </Label>
-                    <Input
-                      id="edit-credit-days"
-                      type="number"
-                      min="0"
-                      value={creditDays}
-                      onChange={(e) => setCreditDays(e.target.value)}
-                      className="min-h-10 text-xs font-mono"
+                      value={buyRate}
+                      onChange={(e) => setBuyRate(e.target.value)}
                     />
                   </div>
                 </div>
 
-                {parseFloat(tonsReceived) > 0 &&
-                  parseFloat(tonsBought) > 0 &&
-                  (() => {
-                    const tb = parseFloat(tonsBought);
-                    const tr = parseFloat(tonsReceived);
-                    const diff = tb - tr;
-                    const diffKg = Math.round(Math.abs(diff) * 1000);
-                    const loss = Math.round(diff * (parseFloat(buyRate) || 0));
-                    return (
-                      <div className="rounded-lg p-2 font-mono text-[11px] bg-amber-500/10 border border-amber-500/20 text-amber-950 dark:text-amber-200 flex items-center justify-between">
-                        <span className="font-semibold">⚖️ Weighbridge Difference:</span>
-                        <span className="font-black">
-                          {diff > 0.005
-                            ? `-${diff.toFixed(3)} t (${diffKg} kg Shortage · Loss: -₹${loss.toLocaleString("en-IN")})`
-                            : diff < -0.005
-                              ? `+${Math.abs(diff).toFixed(3)} t (+${diffKg} kg Gain)`
-                              : "0 kg Diff (Exact Match)"}
-                        </span>
-                      </div>
-                    );
-                  })()}
-
-                <div className="rounded-lg bg-muted/40 p-2 space-y-1 text-[11px] font-mono text-muted-foreground">
-                  <div className="flex justify-between">
-                    <span>Customer Bill (with {preview.gstRate}% GST):</span>
-                    <span className="font-bold text-foreground">
-                      {formatINR(preview.saleTotal)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Gross Trading Margin:</span>
-                    <span className="font-semibold text-foreground">
-                      {formatINR(preview.profit)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>
-                      Sardarji Commission ({formatTons(parseFloat(tonsReceived) || 0)} @ ₹100/t):
-                    </span>
-                    <span className="font-semibold text-amber-600 dark:text-amber-400">
-                      -{formatINR(preview.sardarjiComm)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between border-t border-border pt-1">
-                    <span className="font-bold text-foreground">Net Trading Profit:</span>
-                    <span
-                      className={`font-black ${preview.netProfit >= 0 ? "text-emerald-600" : "text-destructive"}`}
-                    >
-                      {formatINR(preview.netProfit)} ({formatINR(preview.netProfitPerTon)}/t)
-                    </span>
-                  </div>
+                <div className="rounded-lg bg-secondary p-4 flex justify-between text-base font-bold">
+                  <span>Supplier Bill Total</span>
+                  <span className="tabular-nums whitespace-nowrap">
+                    {formatINR2(preview.purchaseTotal)}
+                  </span>
                 </div>
               </div>
             )}
-          </div>
 
-          {/* SUBMIT BUTTONS */}
-          <div className="flex items-center gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              className="flex-1 min-h-11 font-semibold rounded-xl"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex-1 min-h-11 font-bold gap-2 rounded-xl bg-primary shadow-sm"
-            >
-              <Save className="h-4 w-4" />
-              {isSubmitting ? "Updating..." : "Update Load"}
-            </Button>
+            {step === 2 && (
+              <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+                <h2 className="text-lg font-bold">2. Transport Details</h2>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-truck" className="text-sm font-semibold">
+                    Truck Number
+                  </Label>
+                  <Input
+                    id="edit-truck"
+                    value={truckNumber}
+                    onChange={(e) => setTruckNumber(e.target.value.toUpperCase())}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-agency" className="text-sm font-semibold">
+                    Transporter
+                  </Label>
+                  <select
+                    id="edit-agency"
+                    value={agencyId}
+                    onChange={(e) => setAgencyId(e.target.value)}
+                    className="flex h-12 min-h-12 w-full rounded-lg border border-input bg-card px-3.5 py-2 text-base text-foreground"
+                  >
+                    <option value="">Select Transporter</option>
+                    {agencies.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {formatPartyName(a.name)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-tons-loaded" className="text-sm font-semibold">
+                      Weight Loaded (Tons)
+                    </Label>
+                    <Input
+                      id="edit-tons-loaded"
+                      type="number"
+                      inputMode="decimal"
+                      step="0.001"
+                      value={tonsLoaded}
+                      onChange={(e) => setTonsLoaded(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-freight-rate" className="text-sm font-semibold">
+                      Freight Rate (₹ per ton)
+                    </Label>
+                    <Input
+                      id="edit-freight-rate"
+                      type="number"
+                      inputMode="decimal"
+                      step="0.01"
+                      value={freightRate}
+                      onChange={(e) => setFreightRate(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-secondary p-4 flex justify-between text-base font-bold">
+                  <span>Total Transport Bill</span>
+                  <span className="tabular-nums whitespace-nowrap">
+                    {formatINR2(preview.freightTotal)}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {step === 3 && (
+              <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+                <h2 className="text-lg font-bold">3. Sale Details</h2>
+
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-semibold">Is this truck sold?</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsSold(true)}
+                      className={`h-12 rounded-lg border text-base font-semibold cursor-pointer ${
+                        isSold
+                          ? "border-foreground bg-secondary text-foreground"
+                          : "border-border bg-card text-muted-foreground"
+                      }`}
+                    >
+                      Yes, Sold
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsSold(false)}
+                      className={`h-12 rounded-lg border text-base font-semibold cursor-pointer ${
+                        !isSold
+                          ? "border-foreground bg-secondary text-foreground"
+                          : "border-border bg-card text-muted-foreground"
+                      }`}
+                    >
+                      Not Sold Yet
+                    </button>
+                  </div>
+                </div>
+
+                {isSold && (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-buyer" className="text-sm font-semibold">
+                        Buyer
+                      </Label>
+                      <select
+                        id="edit-buyer"
+                        value={buyerId}
+                        onChange={(e) => setBuyerId(e.target.value)}
+                        className="flex h-12 min-h-12 w-full rounded-lg border border-input bg-card px-3.5 py-2 text-base text-foreground"
+                      >
+                        <option value="">Select Buyer</option>
+                        {buyers.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {formatPartyName(b.name)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="edit-sale-date" className="text-sm font-semibold">
+                          Sale Date
+                        </Label>
+                        <Input
+                          id="edit-sale-date"
+                          type="date"
+                          value={saleDate}
+                          onChange={(e) => setSaleDate(e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="edit-credit-days" className="text-sm font-semibold">
+                          Credit Days
+                        </Label>
+                        <Input
+                          id="edit-credit-days"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={365}
+                          value={creditDays}
+                          onChange={(e) => setCreditDays(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="edit-tons-recv" className="text-sm font-semibold">
+                          Weight Received (Tons)
+                        </Label>
+                        <Input
+                          id="edit-tons-recv"
+                          type="number"
+                          inputMode="decimal"
+                          step="0.001"
+                          value={tonsReceived}
+                          onChange={(e) => setTonsReceived(e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="edit-sale-rate" className="text-sm font-semibold">
+                          Sale Rate (₹ per ton)
+                        </Label>
+                        <Input
+                          id="edit-sale-rate"
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          value={saleRate}
+                          onChange={(e) => setSaleRate(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg bg-secondary p-4 flex justify-between text-base font-bold">
+                      <span>Customer Bill Total</span>
+                      <span className="tabular-nums whitespace-nowrap">
+                        {formatINR2(preview.saleTotal)}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {step === 4 && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+                  <h2 className="text-lg font-bold">4. Check and Save</h2>
+
+                  <div className="space-y-3 text-base">
+                    <div className="flex justify-between gap-3">
+                      <span className="text-muted-foreground">Truck Number</span>
+                      <span className="font-bold whitespace-nowrap">
+                        {formatTruckNo(truckNumber)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-muted-foreground">Material & Date</span>
+                      <span className="font-semibold whitespace-nowrap">
+                        {material === "coal" ? "Coal" : "Briquette"} · {formatDateUI(loadDate)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3 pt-2 border-t border-border">
+                      <span className="text-muted-foreground">Supplier ({supplierName})</span>
+                      <span className="font-bold text-destructive tabular-nums whitespace-nowrap">
+                        {formatINR2(preview.purchaseTotal)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-muted-foreground">Transport ({agencyName})</span>
+                      <span className="font-bold text-destructive tabular-nums whitespace-nowrap">
+                        {formatINR2(preview.freightTotal)}
+                      </span>
+                    </div>
+
+                    {isSold ? (
+                      <>
+                        <div className="flex justify-between gap-3 pt-2 border-t border-border">
+                          <span className="text-muted-foreground">Buyer ({buyerName})</span>
+                          <span className="font-bold text-positive tabular-nums whitespace-nowrap">
+                            {formatINR2(preview.saleTotal)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-muted-foreground">Sold Weight</span>
+                          <span className="font-semibold tabular-nums whitespace-nowrap">
+                            {formatTons2(trNum)}
+                          </span>
+                        </div>
+                        {weightDiffKg !== 0 && (
+                          <div className="flex justify-between gap-3 text-warning font-semibold">
+                            <span>Weight Difference</span>
+                            <span className="tabular-nums whitespace-nowrap">
+                              {weightDiffKg > 0
+                                ? `-${weightDiffKg} kg`
+                                : `+${Math.abs(weightDiffKg)} kg`}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex justify-between gap-3">
+                          <span className="text-muted-foreground">
+                            Sardarji Commission (₹100/t)
+                          </span>
+                          <span className="font-semibold tabular-nums whitespace-nowrap">
+                            -{formatINR2(preview.sardarjiComm)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-baseline gap-3 pt-3 border-t border-border">
+                          <span className="text-lg font-bold">Final Profit</span>
+                          <span
+                            className={`text-[28px] font-bold tabular-nums whitespace-nowrap ${
+                              preview.netProfit >= 0 ? "text-positive" : "text-destructive"
+                            }`}
+                          >
+                            {preview.netProfit >= 0
+                              ? `+${formatINRWhole(preview.netProfit)}`
+                              : formatINRWhole(preview.netProfit)}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex justify-between gap-3 pt-2 border-t border-border text-warning font-semibold">
+                        <span>Sale Status</span>
+                        <span>Pending Sale</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {onSoftDelete && (
+                  <div className="text-center">
+                    <Button
+                      type="button"
+                      variant="link"
+                      onClick={() => setConfirmDeleteOpen(true)}
+                      className="text-destructive"
+                    >
+                      Delete this truck
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </div>
+
+        <footer className="shrink-0 border-t border-border bg-card safe-bottom">
+          <div className="mx-auto max-w-2xl px-4 py-3 flex items-center gap-3">
+            {step > 1 && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setStep(step - 1)}
+                className="flex-1"
+              >
+                Back
+              </Button>
+            )}
+
+            {step < 4 ? (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep(step + 1);
+                }}
+                className="flex-1"
+              >
+                Next
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
+                loading={isSubmitting}
+                onClick={handleSave}
+                className="flex-1"
+              >
+                {isSubmitting ? "Saving..." : "Save Changes"}
+              </Button>
+            )}
+          </div>
+        </footer>
+      </div>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onOpenChange={setConfirmDeleteOpen}
+        title="Delete this truck?"
+        description={`This will remove truck ${formatTruckNo(load.truck_number)} and its bills from your accounts.`}
+        confirmLabel="Delete Truck"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        onConfirm={handleDelete}
+      />
+    </>
   );
 }

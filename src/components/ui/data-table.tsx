@@ -71,7 +71,7 @@ export function DataTable<T>({
     <div className={cn("rounded-xl border border-border bg-card overflow-hidden", className)}>
       <div className={cn("overflow-x-auto custom-scrollbar", maxHeightClass)}>
         <table className="w-full border-collapse text-[15px]">
-          <thead className="sticky top-0 z-10 border-b border-border bg-secondary text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <thead className="sticky top-0 z-10 border-b border-border bg-secondary text-sm font-semibold text-muted-foreground">
             <tr>
               {columns.map((col) => {
                 const isSorted = sortKey === col.key;

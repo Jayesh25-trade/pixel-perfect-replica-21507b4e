@@ -28,7 +28,7 @@ function formatIndianInteger(absIntStr: string): string {
 }
 
 /**
- * Formats currency in whole rupees with Indian grouping for KPI cards:
+ * Formats currency in whole rupees with Indian grouping for cards & lists:
  * e.g. 2774335.68 -> "₹27,74,336", -5000 -> "-₹5,000".
  */
 export function formatINRWhole(amount: number | null | undefined): string {
@@ -40,8 +40,8 @@ export function formatINRWhole(amount: number | null | undefined): string {
 }
 
 /**
- * Formats currency with exactly 2 decimal places and Indian grouping for detail/ledger tables:
- * e.g. 2774335.68 -> "₹27,74,335.68", 1500 -> "₹1,500.00".
+ * Formats currency with exactly 2 decimal places and Indian grouping for detail/ledger/PDF:
+ * e.g. 1321217.68 -> "₹13,21,217.68", 1500 -> "₹1,500.00".
  */
 export function formatINR2(amount: number | null | undefined): string {
   if (amount === null || amount === undefined || isNaN(amount)) return "₹0.00";
@@ -52,29 +52,26 @@ export function formatINR2(amount: number | null | undefined): string {
 }
 
 /**
- * Compact Indian currency formatting for tight mobile KPI slots:
- * >= 1 Crore -> "₹1.25 Cr", >= 1 Lakh -> "₹27.74 L", otherwise whole rupees.
+ * Formats tonnage with fixed 2 decimals and non-breaking space before unit:
+ * e.g. 39.06 -> "39.06\u00A0t" so weight and unit stay together cleanly.
  */
-export function formatINRCompact(amount: number | null | undefined): string {
-  if (amount === null || amount === undefined || isNaN(amount)) return "₹0";
-  const abs = Math.abs(amount);
-  const sign = amount < 0 ? "-" : "";
-  if (abs >= 1_00_00_000) {
-    return `${sign}₹${(abs / 1_00_00_000).toFixed(2)} Cr`;
-  }
-  if (abs >= 1_00_000) {
-    return `${sign}₹${(abs / 1_00_000).toFixed(2)} L`;
-  }
-  return formatINRWhole(amount);
+export function formatTons2(tons: number | null | undefined): string {
+  if (tons === null || tons === undefined || isNaN(tons)) return "0.00\u00A0t";
+  return `${tons.toFixed(2)}\u00A0t`;
 }
 
 /**
- * Formats tonnage with fixed 2 decimal places in UI display:
- * e.g. 32.32 -> "32.32 t", 30 -> "30.00 t".
+ * Normalizes truck numbers into a consistent single-line format:
+ * e.g. "MH05GA4949" -> "MH 05 GA 4949", "MH 43 Y 3913" -> "MH 43 Y 3913".
  */
-export function formatTons2(tons: number | null | undefined): string {
-  if (tons === null || tons === undefined || isNaN(tons)) return "0.00 t";
-  return `${tons.toFixed(2)} t`;
+export function formatTruckNo(truck: string | null | undefined): string {
+  if (!truck) return "";
+  const compact = truck.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const match = /^([A-Z]{2})([0-9]{1,2})([A-Z]{1,3})([0-9]{1,4})$/.exec(compact);
+  if (match) {
+    return `${match[1]} ${match[2]} ${match[3]} ${match[4]}`;
+  }
+  return truck.trim().toUpperCase().replace(/\s+/g, " ");
 }
 
 /**
@@ -114,17 +111,24 @@ export function formatMonthUI(monthInput: string | null | undefined): string {
 }
 
 /**
- * Sanitizes messy stored party names for clean UI display only:
- * e.g. "Prabhudeva textile,, Bhivandi" -> "Prabhudeva textile, Bhivandi".
+ * Cleans duplicate commas and formats party names in Title Case for display only:
+ * e.g. "radha krishna traders" -> "Radha Krishna Traders",
+ * "Prabhudeva textile,, Bhivandi" -> "Prabhudeva Textile, Bhivandi".
  */
 export function sanitizePartyName(name: string | null | undefined): string {
   if (!name) return "";
-  return name
+  const cleaned = name
     .replace(/\s*,+\s*,+/g, ", ")
     .replace(/\s*,\s*/g, ", ")
     .replace(/^[,\s]+|[,\s]+$/g, "")
     .replace(/\s{2,}/g, " ");
+
+  return cleaned.replace(/\b([a-zA-Z])([a-zA-Z]*)\b/g, (_m, first: string, rest: string) => {
+    return `${first.toUpperCase()}${rest.toLowerCase()}`;
+  });
 }
+
+export const formatPartyName = sanitizePartyName;
 
 /**
  * Collapses accidental duplicated rupee symbols like "₹₹51,580.74" -> "₹51,580.74".

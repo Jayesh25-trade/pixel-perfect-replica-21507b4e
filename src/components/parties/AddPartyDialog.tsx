@@ -1,27 +1,16 @@
-import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { useEffect, useState } from "react";
+import { AlertCircle } from "lucide-react";
+import { FullScreenPage } from "@/components/common/FullScreenPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { PartyType } from "@/lib/calculations";
 
 interface AddPartyDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultType?: PartyType | undefined;
+  lockType?: boolean | undefined;
   onPartyCreated: (party: {
     name: string;
     type: PartyType;
@@ -34,6 +23,7 @@ export function AddPartyDialog({
   open,
   onOpenChange,
   defaultType = "supplier",
+  lockType = false,
   onPartyCreated,
 }: AddPartyDialogProps) {
   const [name, setName] = useState("");
@@ -41,77 +31,117 @@ export function AddPartyDialog({
   const [phone, setPhone] = useState("");
   const [creditDays, setCreditDays] = useState("30");
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setType(defaultType);
+      setErrorMsg(null);
+    }
+  }, [open, defaultType]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    setErrorMsg(null);
+
+    if (!name.trim()) {
+      setErrorMsg("Please enter the party name.");
+      return;
+    }
+
+    const cleanPhone = phone.replace(/\D/g, "");
+    if (phone.trim() && cleanPhone.length !== 10) {
+      setErrorMsg("Please enter a valid 10-digit mobile number.");
+      return;
+    }
 
     try {
       setLoading(true);
       await onPartyCreated({
         name: name.trim(),
         type,
-        phone: phone.trim() || undefined,
-        credit_days: type === "buyer" ? parseInt(creditDays) || 30 : undefined,
+        phone: cleanPhone || undefined,
+        credit_days: type === "buyer" ? parseInt(creditDays, 10) || 30 : undefined,
       });
       setName("");
       setPhone("");
       onOpenChange(false);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not save party.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add New Party</DialogTitle>
-        </DialogHeader>
+    <FullScreenPage
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="Add Party"
+      subtitle="Add a new buyer, supplier or transporter"
+      maxWidthClass="max-w-xl"
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-xl border border-destructive/30 bg-destructive-subtle p-4 flex items-start gap-2.5 text-base text-destructive"
+          >
+            <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+        <div className="rounded-xl border border-border bg-card p-5 space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="party-name">Party Name</Label>
+            <Label htmlFor="party-name" className="text-sm font-semibold">
+              Party Name
+            </Label>
             <Input
               id="party-name"
-              placeholder="e.g. Mahalakshmi Coal, Gujarat Roadways"
+              placeholder="e.g. Radha Krishna Traders"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              className="min-h-12 text-base"
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="party-type">Party Type</Label>
-            <Select value={type} onValueChange={(val) => setType(val as PartyType)}>
-              <SelectTrigger id="party-type" className="min-h-12 text-base">
-                <SelectValue placeholder="Select type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="supplier">Supplier (Coal/Briquette Purchase)</SelectItem>
-                <SelectItem value="agency">Transport Agency (Freight)</SelectItem>
-                <SelectItem value="buyer">Buyer (Customer)</SelectItem>
-              </SelectContent>
-            </Select>
+            <Label htmlFor="party-type" className="text-sm font-semibold">
+              Party Type
+            </Label>
+            <select
+              id="party-type"
+              value={type}
+              disabled={lockType}
+              onChange={(e) => setType(e.target.value as PartyType)}
+              className="flex h-12 min-h-12 w-full rounded-lg border border-input bg-card px-3.5 py-2.5 text-base text-foreground disabled:opacity-70"
+            >
+              <option value="supplier">Supplier (Seller of Coal / Briquette)</option>
+              <option value="agency">Transporter (Truck Agency)</option>
+              <option value="buyer">Buyer (Customer)</option>
+            </select>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="party-phone">Phone Number (Optional)</Label>
+            <Label htmlFor="party-phone" className="text-sm font-semibold">
+              Mobile Number (Optional)
+            </Label>
             <Input
               id="party-phone"
               type="tel"
-              inputMode="tel"
+              inputMode="numeric"
               placeholder="10-digit mobile number"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="min-h-12 text-base"
             />
           </div>
 
           {type === "buyer" && (
             <div className="space-y-1.5">
-              <Label htmlFor="party-credit">Default Credit Days</Label>
+              <Label htmlFor="party-credit" className="text-sm font-semibold">
+                Credit Days
+              </Label>
               <Input
                 id="party-credit"
                 type="number"
@@ -120,30 +150,21 @@ export function AddPartyDialog({
                 max={365}
                 value={creditDays}
                 onChange={(e) => setCreditDays(e.target.value)}
-                className="min-h-12 text-base"
               />
             </div>
           )}
+        </div>
 
-          <DialogFooter className="pt-2 flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              className="min-h-12 flex-1"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={loading || !name.trim()}
-              className="min-h-12 flex-1 font-semibold"
-            >
-              {loading ? "Adding..." : "Save Party"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <Button
+          type="submit"
+          variant="primary"
+          loading={loading}
+          disabled={loading || !name.trim()}
+          className="w-full"
+        >
+          {loading ? "Saving..." : "Save Party"}
+        </Button>
+      </form>
+    </FullScreenPage>
   );
 }

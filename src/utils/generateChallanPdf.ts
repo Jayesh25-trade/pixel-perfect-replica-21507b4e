@@ -1,208 +1,193 @@
 import jsPDF from "jspdf";
 import type { FormomaticChallan } from "@/types/challan";
+import { formatDateUI, formatPartyName, formatTons2, formatTruckNo } from "@/lib/formatters";
+import { ensureRobotoFonts } from "./pdfFontLoader";
+import { drawAtLogoPdf } from "./pdfLogo";
 
 export const AARAV_TRADERS_FIRM = {
   id: "aarav",
   displayName: "Aarav Traders",
   shortCode: "AT",
   invoicePrefix: "AT/",
-  blessing: "||Jai Gajanan||",
+  blessing: "|| Jai Gajanan ||",
   headerTitle: "AARAV TRADERS",
-  subHeader: "SHEGAON",
-  gstNo: "GST No. 27AKIPM5661P1ZE",
-  address: "SHOP NO 11 APMC MARKET, SHEGAON – 444203",
+  subHeader: "COAL & BIOMASS BRIQUETTES TRADING",
+  gstNo: "GSTIN: 27AKIPM5661P1ZE",
+  address: "Shop No. 11, APMC Market, Shegaon - 444203, Maharashtra",
   city: "SHEGAON - 444203",
   state: "Maharashtra",
   stateCode: "27",
-  phoneText: "M : 9881125511 / 7020709696",
+  phoneText: "Mob: +91 9881125511 / 7020709696",
   branchText: "Maharashtra (State Code: 27)",
   inAccountOf: "AARAV TRADERS",
   signatoryTitle: "AARAV TRADERS",
   signatoryPhone: "Mob : 9881125511",
 };
 
-export function generateAaravChallanPdf(c: FormomaticChallan) {
+export async function generateAaravChallanPdf(c: FormomaticChallan) {
   const doc = new jsPDF("p", "mm", "a4");
+  const fontLoaded = await ensureRobotoFonts(doc);
+  const activeFont = fontLoaded ? "Roboto" : "helvetica";
+
   const pageW = 210;
-  const margin = 20;
-  let y = 18;
+  const pageH = 297;
+  const margin = 15;
+  const contentW = pageW - margin * 2; // 180mm
 
-  // 1. Blessing - red bold italic
-  doc.setFont("times", "bolditalic");
+  // 1. Top Blessing
+  doc.setFont(activeFont, "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(11, 37, 69); // #0B2545
+  doc.text(AARAV_TRADERS_FIRM.blessing, pageW / 2, 12, { align: "center" });
+
+  // 2. Corporate Header with AT Monogram Logo
+  drawAtLogoPdf(doc, margin, 16, 13);
+
+  const brandX = margin + 16;
+  doc.setFont(activeFont, "bold");
+  doc.setFontSize(18);
+  doc.setTextColor(11, 37, 69); // #0B2545
+  doc.text(AARAV_TRADERS_FIRM.headerTitle, brandX, 21.5);
+
+  doc.setFont(activeFont, "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 123, 85); // #0F7B55
+  doc.text(AARAV_TRADERS_FIRM.subHeader, brandX, 26.5);
+
+  doc.setFont(activeFont, "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text(AARAV_TRADERS_FIRM.address, margin, 34);
+  doc.text(`${AARAV_TRADERS_FIRM.gstNo}  |  ${AARAV_TRADERS_FIRM.phoneText}`, margin, 38.5);
+
+  // Right Meta Box: Challan No & Date
+  doc.setFont(activeFont, "bold");
+  doc.setFontSize(13);
+  doc.setTextColor(11, 37, 69);
+  doc.text("DELIVERY CHALLAN", pageW - margin, 21.5, { align: "right" });
+
+  doc.setFont(activeFont, "bold");
   doc.setFontSize(11);
-  doc.setTextColor(200, 0, 0);
-  doc.text(AARAV_TRADERS_FIRM.blessing, pageW / 2 - 20, y);
+  doc.setTextColor(15, 123, 85);
+  doc.text(c.pc_no || "AT/--", pageW - margin, 27.5, { align: "right" });
 
-  // GST No - blue
-  doc.setFont("times", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(0, 0, 180);
-  doc.text(AARAV_TRADERS_FIRM.gstNo, pageW / 2 + 15, y);
+  doc.setFont(activeFont, "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  const dateDisplay = c.date ? formatDateUI(c.date) : "-";
+  doc.text(`Date: ${dateDisplay}`, pageW - margin, 34, { align: "right" });
+  doc.text(AARAV_TRADERS_FIRM.branchText, pageW - margin, 38.5, { align: "right" });
 
-  y += 10;
-
-  // FIRM NAME - large red bold
-  doc.setFont("times", "bold");
-  doc.setFontSize(22);
-  doc.setTextColor(180, 0, 0);
-  doc.text(AARAV_TRADERS_FIRM.headerTitle, pageW / 2, y, { align: "center" });
-
-  y += 8;
-
-  // Subheader
-  doc.setFont("times", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(0, 0, 0);
-  doc.text(AARAV_TRADERS_FIRM.subHeader, pageW / 2, y, { align: "center" });
-
-  y += 6;
-
-  // Address line
-  doc.setFont("times", "normal");
-  doc.setFontSize(9);
-  doc.text(AARAV_TRADERS_FIRM.address, pageW / 2, y, { align: "center" });
-
-  y += 5;
-
-  // Phone
-  doc.text(AARAV_TRADERS_FIRM.phoneText, pageW / 2, y, { align: "center" });
-
-  y += 5;
-
-  // State
-  doc.setTextColor(0, 0, 0);
-  doc.setFont("times", "normal");
-  doc.text("State:", pageW / 2 - 25, y);
-  doc.setFont("times", "italic");
-  doc.setTextColor(200, 0, 0);
-  doc.text(AARAV_TRADERS_FIRM.branchText, pageW / 2 - 12, y);
-
-  y += 8;
-
-  // PC No and Date - right aligned
-  doc.setFont("times", "bold");
-  doc.setFontSize(14);
-  doc.setTextColor(200, 0, 0);
-  doc.text(c.pc_no || "___", pageW - margin, y, { align: "right" });
-  y += 5;
-  doc.setFontSize(10);
-  const dateStr = c.date ? c.date : "___/___/______";
-  doc.text(dateStr, pageW - margin, y, { align: "right" });
-
-  y += 6;
-
-  // Horizontal line
-  doc.setDrawColor(0);
+  // Navy Divider
+  doc.setDrawColor(11, 37, 69);
   doc.setLineWidth(0.5);
-  doc.line(margin, y, pageW - margin, y);
+  doc.line(margin, 42.5, pageW - margin, 42.5);
 
-  y += 7;
-
-  // DELIVERY CHALLAN / FREIGHT ADVICE
-  doc.setFont("times", "bolditalic");
-  doc.setFontSize(13);
-  doc.setTextColor(0, 0, 0);
-  const titleText = "DELIVERY CHALLAN / FREIGHT ADVICE";
-  const titleWidth = doc.getTextWidth(titleText);
-  const titleX = (pageW - titleWidth) / 2;
-  doc.text(titleText, pageW / 2, y, { align: "center" });
-  doc.setLineWidth(0.4);
-  doc.line(titleX, y + 1, titleX + titleWidth, y + 1);
-
-  y += 5;
-
+  // 3. Recipient Card
+  let y = 49;
+  doc.setFillColor(245, 247, 250);
+  doc.setDrawColor(217, 224, 234);
   doc.setLineWidth(0.3);
-  doc.line(margin, y, pageW - margin, y);
+  doc.roundedRect(margin, y, contentW, 24, 1.5, 1.5, "FD");
 
-  y += 8;
+  doc.setFont(activeFont, "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text("TO (STORE DEPARTMENT / CONSIGNEE)", margin + 4, y + 6);
 
-  // Body text
-  doc.setFont("times", "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(0, 0, 0);
-
-  // To,
-  doc.text("To,", margin, y);
-  y += 6;
-  doc.text("The Store Department", margin, y);
-  y += 7;
-
-  // M/s line
-  doc.text("M / s.", margin, y);
-  doc.setFont("times", "bold");
-  doc.text(c.party_name || "________________________________", margin + 14, y);
-  doc.setLineWidth(0.2);
-  doc.line(margin + 14, y + 1, pageW - margin, y + 1);
-
-  y += 10;
-
-  doc.setFont("times", "normal");
-  doc.text("Dear sir,", margin, y);
-
-  y += 7;
-
-  // Truck line
-  doc.text("We are Despatching Truck No.", margin, y);
-  doc.setFont("times", "bold");
-  doc.text(c.truck_no || "________________", margin + 56, y);
-  doc.setFont("times", "normal");
-  doc.setLineWidth(0.2);
-  doc.line(margin + 56, y + 1, pageW - margin, y + 1);
-
-  y += 7;
-
-  // Material & Qty
-  const isBriquette = String(c.material_type).toLowerCase().includes("briquette");
-  const materialLabel = isBriquette
-    ? "OF BRIQUETTES with Qty."
-    : "OF INDIA COAL / IMPORT COAL with Qty.";
-  doc.text(materialLabel, margin, y);
-  const qtyX = margin + doc.getTextWidth(materialLabel) + 4;
-  doc.setFont("times", "bold");
+  doc.setFont(activeFont, "bold");
   doc.setFontSize(13);
-  doc.text(c.quantity ? `${c.quantity} M.T.` : "________ M.T.", qtyX, y);
-  doc.setFont("times", "normal");
-  doc.setFontSize(10);
-  doc.setLineWidth(0.2);
-  doc.line(qtyX, y + 1, pageW - margin, y + 1);
+  doc.setTextColor(11, 37, 69);
+  doc.text(
+    `M/s ${formatPartyName(c.party_name) || "________________________"}`,
+    margin + 4,
+    y + 14,
+  );
 
-  y += 7;
+  doc.setFont(activeFont, "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text("Delivery Challan / Freight Advice", margin + 4, y + 20);
 
-  // Freight Rate
-  doc.text("@Freight Rate", margin, y);
-  doc.text(c.freight_rate || "", margin + 30, y);
-  doc.line(margin + 28, y + 1, pageW - margin, y + 1);
+  // 4. Consignment Details Table
+  y += 32;
+  const isBriquette = String(c.material_type).toLowerCase().includes("briquette");
+  const materialDisplay = isBriquette ? "Biomass Briquettes" : "India Coal / Import Coal";
+  const qtyNum = parseFloat(c.quantity ?? "0");
+  const qtyDisplay = !isNaN(qtyNum) && qtyNum > 0 ? formatTons2(qtyNum) : "________ t";
+  const truckDisplay = formatTruckNo(c.truck_no) || "________________";
 
-  y += 7;
+  const rows: Array<[string, string]> = [
+    ["Truck Number", truckDisplay],
+    ["Material", materialDisplay],
+    ["Despatched Quantity", qtyDisplay],
+    ["Freight Rate", c.freight_rate ? `₹${c.freight_rate}/t` : "-"],
+    ["L.R. Number", c.lr_no || "-"],
+    ["Transport / Of", formatPartyName(c.lr_of) || "-"],
+    ["In Account Of", `M/s ${AARAV_TRADERS_FIRM.inAccountOf}`],
+  ];
 
-  // LR No
-  doc.text("Under L.R. No.", margin, y);
-  doc.text(c.lr_no || "", margin + 30, y);
-  doc.line(margin + 28, y + 1, margin + 65, y + 1);
-  doc.text("Of", margin + 68, y);
-  doc.text(c.lr_of || "", margin + 76, y);
-  doc.line(margin + 74, y + 1, pageW - margin, y + 1);
-
+  // Section header
+  doc.setFillColor(11, 37, 69);
+  doc.rect(margin, y, contentW, 8, "F");
+  doc.setFont(activeFont, "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(255, 255, 255);
+  doc.text("DISPATCH PARTICULARS", margin + 4, y + 5.4);
   y += 8;
 
-  // IN account of M/s
-  doc.text("IN account of M/s.", margin, y);
-  doc.setFont("times", "bold");
-  doc.setFontSize(12);
-  doc.text(AARAV_TRADERS_FIRM.inAccountOf, margin + 38, y);
-  doc.setFont("times", "normal");
+  rows.forEach(([label, value], idx) => {
+    const rowH = 10;
+    if (idx % 2 === 1) {
+      doc.setFillColor(245, 247, 250);
+      doc.rect(margin, y, contentW, rowH, "F");
+    }
+    doc.setDrawColor(217, 224, 234);
+    doc.setLineWidth(0.2);
+    doc.rect(margin, y, contentW, rowH, "S");
+
+    doc.setFont(activeFont, "normal");
+    doc.setFontSize(9.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(label, margin + 4, y + 6.5);
+
+    doc.setFont(activeFont, "bold");
+    doc.setFontSize(10.5);
+    doc.setTextColor(11, 37, 69);
+    doc.text(value, margin + 62, y + 6.5);
+
+    y += rowH;
+  });
+
+  // 5. Signatory Section
+  y += 18;
+  doc.setFont(activeFont, "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text("Receiver's Signature", margin, y + 18);
+  doc.line(margin, y + 13, margin + 50, y + 13);
+
+  doc.setFont(activeFont, "bold");
   doc.setFontSize(10);
-  doc.line(margin + 36, y + 1, pageW - margin, y + 1);
-
-  y += 8;
-
-  // Signatory
-  y += 20;
-  doc.setFont("times", "bold");
+  doc.setTextColor(11, 37, 69);
   doc.text(`For ${AARAV_TRADERS_FIRM.signatoryTitle}`, pageW - margin, y, { align: "right" });
-  y += 15;
-  doc.setFont("times", "normal");
-  doc.text("Authorized Signatory", pageW - margin, y, { align: "right" });
+
+  doc.setFont(activeFont, "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text("Authorised Signatory", pageW - margin, y + 18, { align: "right" });
+
+  // 6. Page Footer
+  doc.setDrawColor(217, 224, 234);
+  doc.setLineWidth(0.3);
+  doc.line(margin, pageH - 12, pageW - margin, pageH - 12);
+
+  doc.setFont(activeFont, "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text("AARAV TRADERS  |  GSTIN: 27AKIPM5661P1ZE", margin, pageH - 7);
+  doc.text("Delivery Challan", pageW / 2, pageH - 7, { align: "center" });
+  doc.text("Page 1 of 1", pageW - margin, pageH - 7, { align: "right" });
 
   const safeFilename = `${(c.pc_no || "challan").replace(/[^a-zA-Z0-9_-]/g, "_")}_${c.truck_no || "truck"}.pdf`;
   doc.save(safeFilename);

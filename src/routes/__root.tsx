@@ -81,21 +81,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       {
         name: "viewport",
-        content:
-          "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover",
+        content: "width=device-width, initial-scale=1, viewport-fit=cover",
       },
       { title: "Aarav Traders – Load Accounts" },
       {
         name: "description",
-        content: "Mobile-first PWA for partner load accounts, truck accounting and cash tracking.",
+        content: "Mobile-first partner load accounts, truck ledger and cash tracking.",
       },
-      { name: "theme-color", content: "#1E3A5F" },
+      { name: "theme-color", content: "#0B2545" },
       { name: "mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { property: "og:title", content: "Aarav Traders – Load Accounts" },
       {
         property: "og:description",
-        content: "Mobile-first PWA for partner load accounts, truck accounting and cash tracking.",
+        content: "Mobile-first partner load accounts, truck ledger and cash tracking.",
       },
       { property: "og:type", content: "website" },
     ],
@@ -104,12 +103,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap",
       },
       {
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "icon", href: "/logo-at.svg", type: "image/svg+xml" },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       { rel: "manifest", href: "/manifest.webmanifest" },
     ],

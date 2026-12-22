@@ -36,15 +36,12 @@ export function FormField({
       </div>
       {children}
       {error ? (
-        <p
-          className="flex items-center gap-1.5 text-[13px] font-medium text-destructive"
-          role="alert"
-        >
+        <p className="flex items-center gap-1.5 text-sm font-medium text-destructive" role="alert">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </p>
       ) : (
-        helper && <p className="text-[13px] text-muted-foreground">{helper}</p>
+        helper && <p className="text-sm text-muted-foreground">{helper}</p>
       )}
     </div>
   );

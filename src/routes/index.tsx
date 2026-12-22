@@ -5,6 +5,7 @@ import { LoginView } from "@/components/auth/LoginView";
 import { UnauthorizedView } from "@/components/auth/UnauthorizedView";
 import { useLoadAccounts, type LoadDetail } from "@/hooks/use-load-accounts";
 import { AppHeader, BottomTabBar, type ActiveTab } from "@/components/navigation/BottomTabBar";
+import { AppLogo } from "@/components/common/AppLogo";
 import { HomeView } from "@/components/home/HomeView";
 import { LoadsView } from "@/components/loads/LoadsView";
 import { PartiesView } from "@/components/parties/PartiesView";
@@ -59,6 +60,8 @@ function AppIndex() {
     load: LoadDetail;
     kind: PaymentKind;
   } | null>(null);
+  const [partiesFilter, setPartiesFilter] = useState<"all" | "buyer" | "payable">("all");
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const isAuthorized = authStatus === "authorized" && isFirmMember;
 
@@ -142,10 +145,8 @@ function AppIndex() {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-12 w-12 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-bold text-xl">
-            AT
-          </div>
-          <p className="text-sm font-medium text-muted-foreground">Resuming secure session...</p>
+          <AppLogo size="lg" />
+          <p className="text-base font-medium text-muted-foreground">Loading Aarav Traders...</p>
         </div>
       </div>
     );
@@ -166,7 +167,10 @@ function AppIndex() {
       {/* Sticky App Header (Mobile + Desktop Navigation) */}
       <AppHeader
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={(tab) => {
+          if (tab !== "parties") setPartiesFilter("all");
+          setActiveTab(tab);
+        }}
         onNewLoadClick={() => {
           setInitialDraftForLoad(undefined);
           setNewLoadOpen(true);
@@ -174,6 +178,7 @@ function AppIndex() {
         realtimeStatus={realtimeStatus}
         onSettingsClick={() => setActiveTab("settings")}
         pendingChallansCount={pendingChallansCount}
+        saveError={saveError}
       />
 
       {/* Main Tab Screen */}
@@ -191,6 +196,10 @@ function AppIndex() {
             }}
             onSelectLoad={(load) => setSelectedLoad(load)}
             onViewAllLoads={() => setActiveTab("loads")}
+            onViewParties={(filter) => {
+              setPartiesFilter(filter ?? "all");
+              setActiveTab("parties");
+            }}
           />
         )}
 
@@ -224,6 +233,7 @@ function AppIndex() {
 
         {activeTab === "parties" && (
           <PartiesView
+            key={partiesFilter}
             parties={parties}
             partyBalances={partyBalances}
             loads={loads}
@@ -231,6 +241,7 @@ function AppIndex() {
             isLoading={isLoadingParties}
             error={errorParties}
             onRetry={refetchParties}
+            initialFilter={partiesFilter}
             onRecordPayment={(load, kind) => setPaymentTarget({ load, kind: kind ?? "purchase" })}
             onDeletePayment={deletePayment}
             onAddParty={async (p) => {
@@ -294,9 +305,15 @@ function AppIndex() {
             setNewLoadOpen(false);
           }}
           onSubmit={async (newLoad) => {
-            await createLoad(newLoad);
-            setInitialDraftForLoad(undefined);
-            refetchChallans();
+            try {
+              setSaveError(null);
+              await createLoad(newLoad);
+              setInitialDraftForLoad(undefined);
+              refetchChallans();
+            } catch (err) {
+              setSaveError("Could not save new load. Please try again.");
+              throw err;
+            }
           }}
           onAddParty={async (newParty) => {
             const created = await createParty({
@@ -321,7 +338,22 @@ function AppIndex() {
           parties={parties}
           settings={settings}
           onUpdateLoad={async (id, updates) => {
-            await updateLoad({ id, updates });
+            try {
+              setSaveError(null);
+              await updateLoad({ id, updates });
+            } catch (err) {
+              setSaveError("Could not save changes. Please try again.");
+              throw err;
+            }
+          }}
+          onSoftDelete={async (id) => {
+            try {
+              setSaveError(null);
+              await softDeleteLoad(id);
+            } catch (err) {
+              setSaveError("Could not delete truck. Please try again.");
+              throw err;
+            }
           }}
         />
       )}

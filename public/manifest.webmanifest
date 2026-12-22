@@ -1,13 +1,19 @@
 {
   "name": "Aarav Traders – Load Accounts",
   "short_name": "Aarav Traders",
-  "description": "Mobile-first PWA for partner load accounts and cash tracking.",
+  "description": "Partner load accounts, truck ledger and cash tracking for Aarav Traders.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#059669",
+  "background_color": "#F5F7FA",
+  "theme_color": "#0B2545",
   "orientation": "portrait",
   "icons": [
+    {
+      "src": "/logo-at.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "/icon-192.png",
       "sizes": "192x192",

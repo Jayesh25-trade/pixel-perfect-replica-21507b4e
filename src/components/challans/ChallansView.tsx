@@ -1,23 +1,24 @@
 import { useState, useMemo } from "react";
 import {
   FileText,
-  Plus,
-  RefreshCw,
   Search,
   CheckCircle2,
   Clock,
   Download,
+  Plus,
   Truck,
-  Building2,
-  Calendar,
-  AlertCircle,
+  X,
+  RefreshCw,
 } from "lucide-react";
+import { FullScreenPage } from "@/components/common/FullScreenPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { StatusChip } from "@/components/ui/status-chip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { QueryErrorState } from "@/components/common/QueryErrorState";
 import { type EnrichedChallan } from "@/hooks/use-formomatic-challans";
 import { generateAaravChallanPdf } from "@/utils/generateChallanPdf";
-import { formatTons } from "@/lib/calculations";
-import { sanitizePartyName } from "@/lib/formatters";
+import { formatDateUI, formatPartyName, formatTons2, formatTruckNo } from "@/lib/formatters";
 import type { LoadDetail } from "@/hooks/use-load-accounts";
 
 interface ChallansViewProps {
@@ -38,295 +39,228 @@ export function ChallansView({
   onSelectLoad,
 }: ChallansViewProps) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "pending" | "converted">("all");
+  const [selectedChallan, setSelectedChallan] = useState<EnrichedChallan | null>(null);
 
-  const filtered = useMemo(() => {
-    return challans.filter((c) => {
-      if (filter === "pending" && c.isConverted) return false;
-      if (filter === "converted" && !c.isConverted) return false;
+  const sortedAndFiltered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const compactQ = q.replace(/[^a-z0-9]/g, "");
 
-      if (!search.trim()) return true;
-      const q = search.toLowerCase();
+    const filtered = challans.filter((c) => {
+      if (!q) return true;
+      const pc = (c.pc_no ?? "").toLowerCase();
+      const party = (c.party_name ?? "").toLowerCase();
+      const truckFormatted = formatTruckNo(c.truck_no).toLowerCase();
+      const truckCompact = (c.truck_no ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
       return (
-        (c.pc_no ?? "").toLowerCase().includes(q) ||
-        (c.party_name ?? "").toLowerCase().includes(q) ||
-        (c.truck_no ?? "").toLowerCase().includes(q)
+        pc.includes(q) ||
+        party.includes(q) ||
+        truckFormatted.includes(q) ||
+        (compactQ.length > 0 && truckCompact.includes(compactQ))
       );
     });
-  }, [challans, filter, search]);
 
-  const pendingCount = challans.filter((c) => !c.isConverted).length;
-  const convertedCount = challans.filter((c) => c.isConverted).length;
+    // Show Pending challans first, then Done
+    return [...filtered].sort((a, b) => Number(a.isConverted) - Number(b.isConverted));
+  }, [challans, search]);
 
   return (
-    <div className="space-y-5 px-4 md:px-8 py-4 md:py-6 pb-28 md:pb-12 max-w-7xl mx-auto w-full animate-in fade-in duration-150">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-black tracking-tight text-foreground">
-              Aarav Delivery Challans
-            </h2>
-            <span className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2.5 py-0.5 text-[11px] font-bold border border-emerald-500/20">
-              Only Aarav Traders
-            </span>
-          </div>
-          <p className="text-xs text-muted-foreground pt-0.5">
-            Synced live from Formomatic (Bills starting with AT/...)
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
+    <>
+      <div className="space-y-4 px-4 py-5 pb-28 lg:pb-12 max-w-6xl mx-auto w-full">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-xl font-bold text-foreground">Challans ({challans.length})</h1>
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={onRefresh}
             disabled={isLoading}
-            className="text-xs font-bold gap-1.5 rounded-xl border-slate-200/90 dark:border-slate-800"
+            className="shrink-0"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-            Refresh Sync
+            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
           </Button>
         </div>
-      </div>
 
-      {/* KPI Overview Cards */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl border border-border bg-card p-3 sm:p-4 text-center space-y-1 shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-muted-foreground block">
-            Aarav Challans
-          </span>
-          <p className="text-lg sm:text-2xl font-black font-mono text-foreground">
-            {challans.length}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 sm:p-4 text-center space-y-1 shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-amber-900 dark:text-amber-300 block">
-            Pending Load Entry
-          </span>
-          <p className="text-lg sm:text-2xl font-black font-mono text-amber-700 dark:text-amber-400">
-            {pendingCount}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 sm:p-4 text-center space-y-1 shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-emerald-900 dark:text-emerald-300 block">
-            In Accounts
-          </span>
-          <p className="text-lg sm:text-2xl font-black font-mono text-emerald-700 dark:text-emerald-400">
-            {convertedCount}
-          </p>
-        </div>
-      </div>
-
-      {/* Search & Status Filters */}
-      <div className="space-y-3">
+        {/* Search */}
         <div className="relative">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
           <Input
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by challan no (e.g. AT/5), party, or truck number..."
-            className="pl-9 min-h-11 rounded-xl text-sm font-semibold"
+            placeholder="Search challan number, buyer or truck"
+            className="pl-11 pr-11"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
+              aria-label="Clear search"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setFilter("all")}
-            className={`rounded-xl px-3 py-1.5 font-bold transition-all whitespace-nowrap shadow-xs ${
-              filter === "all"
-                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                : "bg-muted text-muted-foreground hover:bg-muted/80"
-            }`}
-          >
-            All Aarav Bills ({challans.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter("pending")}
-            className={`rounded-xl px-3 py-1.5 font-bold transition-all whitespace-nowrap shadow-xs ${
-              filter === "pending"
-                ? "bg-amber-600 text-white"
-                : "bg-muted text-muted-foreground hover:bg-muted/80"
-            }`}
-          >
-            Pending Creation ({pendingCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter("converted")}
-            className={`rounded-xl px-3 py-1.5 font-bold transition-all whitespace-nowrap shadow-xs ${
-              filter === "converted"
-                ? "bg-emerald-600 text-white"
-                : "bg-muted text-muted-foreground hover:bg-muted/80"
-            }`}
-          >
-            Already in Accounts ({convertedCount})
-          </button>
-        </div>
-      </div>
+        {Boolean(error) && (
+          <QueryErrorState error={error} onRetry={onRefresh} title="Could not load challans" />
+        )}
 
-      {/* Error state */}
-      {Boolean(error) && (
-        <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-4 text-center space-y-2">
-          <AlertCircle className="mx-auto h-6 w-6 text-destructive" />
-          <p className="text-xs font-semibold text-destructive">
-            Failed to sync live challans from Formomatic database.
-          </p>
-          <Button type="button" size="sm" variant="outline" onClick={onRefresh}>
-            Retry Sync
-          </Button>
-        </div>
-      )}
-
-      {/* Challans List */}
-      {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-10 text-center space-y-2 bg-muted/20">
-          <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
-          <p className="text-sm font-semibold">No Aarav Traders challans found</p>
-          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Only delivery challans with invoice number starting with <strong>AT/</strong> or for{" "}
-            <strong>Aarav Traders</strong> are shown here. Parth Fuel Corporation bills are
-            automatically excluded.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((c) => {
-            const isBriquette = String(c.material_type).toLowerCase().includes("briquette");
-
-            return (
-              <div
-                key={c.id}
-                className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-card p-4 space-y-3 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
-              >
-                <div className="space-y-2.5">
-                  {/* Top Bar: Challan No & Status */}
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-black text-xs text-white bg-slate-900 dark:bg-slate-800 px-2.5 py-1 rounded-lg shadow-xs">
+        {sortedAndFiltered.length === 0 ? (
+          <EmptyState
+            icon={<FileText className="h-6 w-6" />}
+            title="No challans found"
+            description="Delivery challans made for Aarav Traders will show up here automatically."
+          />
+        ) : (
+          <div className="space-y-3">
+            {sortedAndFiltered.map((c) => {
+              const qtyNum = parseFloat(c.quantity ?? "0") || 0;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSelectedChallan(c)}
+                  className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-base font-bold text-foreground whitespace-nowrap">
                       {c.pc_no || "AT/--"}
                     </span>
-
                     {c.isConverted ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-800 dark:text-emerald-300 bg-emerald-500/20 border border-emerald-500/40 px-2.5 py-0.5 rounded-full shadow-xs">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Already Created in
-                        Accounts
-                      </span>
+                      <StatusChip tone="positive" icon={<CheckCircle2 className="h-4 w-4" />}>
+                        Done
+                      </StatusChip>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
-                        <Clock className="h-3 w-3" /> Ready for Load Entry
-                      </span>
+                      <StatusChip tone="amber" icon={<Clock className="h-4 w-4" />}>
+                        Pending
+                      </StatusChip>
                     )}
                   </div>
 
-                  {/* Already Created Alert Banner */}
-                  {c.isConverted && (
-                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 font-bold text-emerald-900 dark:text-emerald-200">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                        <span>Note: Load Already Created</span>
-                      </div>
-                      {c.matchedLoad?.truck_number && (
-                        <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                          {c.matchedLoad.truck_number}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                  <p className="text-base font-semibold text-foreground truncate">
+                    {formatPartyName(c.party_name) || "Customer"}
+                  </p>
 
-                  {/* Customer / Buyer Name */}
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-semibold">
-                      <Building2 className="h-3.5 w-3.5" /> Customer (Buyer)
-                    </div>
-                    <p className="text-sm font-extrabold text-foreground truncate">
-                      {sanitizePartyName(c.party_name) || "Direct Customer / Factory"}
-                    </p>
-                  </div>
-
-                  {/* Truck & Material & Tons */}
-                  <div className="grid grid-cols-2 gap-2 text-xs bg-muted/40 p-2.5 rounded-xl">
-                    <div>
-                      <span className="text-muted-foreground flex items-center gap-1 text-xs">
-                        <Truck className="h-3 w-3" /> Truck
+                  <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground flex-wrap">
+                    <span className="font-medium text-foreground whitespace-nowrap">
+                      {formatTruckNo(c.truck_no)}
+                    </span>
+                    <div className="flex items-center gap-3 whitespace-nowrap">
+                      <span className="font-semibold text-foreground tabular-nums">
+                        {formatTons2(qtyNum)}
                       </span>
-                      <strong className="text-foreground font-mono text-xs block mt-0.5">
-                        {c.truck_no || "Not stated"}
-                      </strong>
-                    </div>
-
-                    <div>
-                      <span className="text-muted-foreground text-xs block">Material</span>
-                      <strong
-                        className={`block text-xs uppercase mt-0.5 ${
-                          isBriquette ? "text-amber-600" : "text-slate-800 dark:text-slate-200"
-                        }`}
-                      >
-                        {c.material_type || "Coal"}
-                      </strong>
-                    </div>
-
-                    <div>
-                      <span className="text-muted-foreground text-xs block">Challan Weight</span>
-                      <strong className="text-foreground text-xs tabular-nums block mt-0.5">
-                        {c.quantity ? `${c.quantity} t` : "0 t"}
-                      </strong>
-                    </div>
-
-                    <div>
-                      <span className="text-muted-foreground flex items-center gap-1 text-xs">
-                        <Calendar className="h-3 w-3" /> Date
-                      </span>
-                      <strong className="text-foreground text-xs tabular-nums block mt-0.5">
-                        {c.date || "---"}
-                      </strong>
+                      <span>{formatDateUI(c.date)}</span>
                     </div>
                   </div>
-                </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
-                {/* Actions Bottom Bar */}
-                <div className="pt-2 border-t border-border/60 flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => generateAaravChallanPdf(c)}
-                    className="flex-1 min-h-10 text-xs font-bold gap-1 rounded-xl border-slate-200/90 dark:border-slate-800"
-                  >
-                    <Download className="h-3.5 w-3.5" /> PDF
-                  </Button>
+      {/* Tap card -> Full-screen Challan Detail Page */}
+      {selectedChallan && (
+        <FullScreenPage
+          open={Boolean(selectedChallan)}
+          onClose={() => setSelectedChallan(null)}
+          title={`Challan ${selectedChallan.pc_no || ""}`}
+          subtitle={formatPartyName(selectedChallan.party_name) || "Buyer"}
+          maxWidthClass="max-w-xl"
+        >
+          <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold text-muted-foreground">Status</span>
+              {selectedChallan.isConverted ? (
+                <StatusChip tone="positive" icon={<CheckCircle2 className="h-4 w-4" />}>
+                  Done
+                </StatusChip>
+              ) : (
+                <StatusChip tone="amber" icon={<Clock className="h-4 w-4" />}>
+                  Pending
+                </StatusChip>
+              )}
+            </div>
 
-                  {c.isConverted && c.matchedLoad ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onSelectLoad && onSelectLoad(c.matchedLoad!)}
-                      className="flex-1 min-h-10 text-xs font-bold gap-1 rounded-xl border-emerald-500/40 text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> View Created Load
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => onCreateLoadFromChallan(c)}
-                      style={{ background: "linear-gradient(135deg, #059669 0%, #0d9488 100%)" }}
-                      className="flex-1 min-h-10 text-xs font-bold gap-1 rounded-xl text-white shadow-xs hover:brightness-105 active:scale-95"
-                    >
-                      <Plus className="h-3.5 w-3.5 stroke-[2.5]" /> Create Load
-                    </Button>
-                  )}
-                </div>
+            <div className="space-y-2.5 pt-2 border-t border-border text-base">
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Challan No</span>
+                <span className="font-bold whitespace-nowrap">{selectedChallan.pc_no}</span>
               </div>
-            );
-          })}
-        </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Date</span>
+                <span className="font-semibold whitespace-nowrap">
+                  {formatDateUI(selectedChallan.date)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Buyer</span>
+                <span className="font-semibold text-right">
+                  {formatPartyName(selectedChallan.party_name) || "-"}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Truck</span>
+                <span className="font-bold whitespace-nowrap">
+                  {formatTruckNo(selectedChallan.truck_no)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Weight</span>
+                <span className="font-bold tabular-nums whitespace-nowrap">
+                  {formatTons2(parseFloat(selectedChallan.quantity ?? "0") || 0)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {!selectedChallan.isConverted ? (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  const target = selectedChallan;
+                  setSelectedChallan(null);
+                  onCreateLoadFromChallan(target);
+                }}
+                className="w-full"
+              >
+                <Plus className="h-5 w-5" />
+                <span>Add Truck Entry</span>
+              </Button>
+            ) : (
+              selectedChallan.matchedLoad &&
+              onSelectLoad && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => {
+                    const matched = selectedChallan.matchedLoad!;
+                    setSelectedChallan(null);
+                    onSelectLoad(matched);
+                  }}
+                  className="w-full"
+                >
+                  <Truck className="h-5 w-5" />
+                  <span>Open Linked Truck</span>
+                </Button>
+              )
+            )}
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => generateAaravChallanPdf(selectedChallan)}
+              className="w-full"
+            >
+              <Download className="h-5 w-5" />
+              <span>Download Challan PDF</span>
+            </Button>
+          </div>
+        </FullScreenPage>
       )}
-    </div>
+    </>
   );
 }

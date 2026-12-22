@@ -68,10 +68,10 @@ export function ConfirmDialog({
               </div>
             )}
             <div className="space-y-1.5 text-left">
-              <AlertDialogTitle className="text-lg font-semibold text-foreground">
+              <AlertDialogTitle className="text-lg font-bold text-foreground">
                 {title}
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-[15px] text-muted-foreground leading-relaxed">
+              <AlertDialogDescription className="text-base text-muted-foreground leading-relaxed">
                 {description}
               </AlertDialogDescription>
             </div>
@@ -89,7 +89,7 @@ export function ConfirmDialog({
               onChange={(e) => setTypedText(e.target.value)}
               placeholder={confirmTextMatch}
               autoComplete="off"
-              className="font-mono uppercase"
+              className="uppercase"
             />
           </div>
         )}
