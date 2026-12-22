@@ -166,7 +166,12 @@ export function NewLoadWizard({
       base.profit !== null && tonsReceived !== null
         ? computeCommissionForDate(tonsReceived, effectiveDate, commissionRules)
         : 0;
-    const netProfit = base.profit !== null ? Math.round((base.profit - comm) * 100) / 100 : null;
+    const incGstGrossProfit =
+      base.sale_total !== null
+        ? Math.round((base.sale_total - base.purchase_total - base.freight_amount) * 100) / 100
+        : null;
+    const netProfit =
+      incGstGrossProfit !== null ? Math.round((incGstGrossProfit - comm) * 100) / 100 : null;
 
     return {
       ...base,
@@ -810,7 +815,7 @@ export function NewLoadWizard({
                     </div>
                     {liveCalc.net_profit !== null && (
                       <div className="flex justify-between font-bold pt-2 border-t border-border">
-                        <span>Estimated Profit</span>
+                        <span>Estimated Profit (Inc GST)</span>
                         <span
                           className={`tabular-nums whitespace-nowrap ${
                             liveCalc.net_profit >= 0 ? "text-positive" : "text-destructive"
@@ -898,7 +903,7 @@ export function NewLoadWizard({
                       </span>
                     </div>
                     <div className="flex justify-between items-baseline gap-3 pt-3 border-t border-border">
-                      <span className="text-lg font-bold">Final Profit</span>
+                      <span className="text-lg font-bold">Final Profit (Inc GST)</span>
                       <span
                         className={`text-[28px] font-bold tabular-nums whitespace-nowrap ${
                           (liveCalc.net_profit ?? 0) >= 0 ? "text-positive" : "text-destructive"

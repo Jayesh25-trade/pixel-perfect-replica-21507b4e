@@ -5,15 +5,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import type { LoadDetail } from "@/hooks/use-load-accounts";
+import type { LoadDetail, Payment } from "@/hooks/use-load-accounts";
 import type { PaymentKind, PaymentMode } from "@/lib/calculations";
 import { formatINR2, formatINRWhole, formatPartyName, formatTruckNo } from "@/lib/formatters";
+import {
+  getLoadPurchasePendingIncGst,
+  getLoadPurchaseTotalIncGst,
+} from "@/lib/sardarji-commission";
 
 interface PaymentModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   load: LoadDetail | null;
   defaultKind?: PaymentKind | undefined;
+  editingPayment?: Payment | null | undefined;
   onRecordPayment: (data: {
     load_id: string;
     party_id: string;
@@ -23,6 +28,19 @@ interface PaymentModalProps {
     mode: PaymentMode;
     reference?: string | undefined;
   }) => Promise<void>;
+  onUpdatePayment?:
+    | ((params: {
+        id: string;
+        updates: {
+          amount: number;
+          payment_date: string;
+          mode: PaymentMode;
+          reference?: string | null | undefined;
+        };
+        billTotal: number;
+        existingOtherPayments: number;
+      }) => Promise<void>)
+    | undefined;
 }
 
 export function PaymentModal({
@@ -30,25 +48,30 @@ export function PaymentModal({
   onOpenChange,
   load,
   defaultKind = "sale",
+  editingPayment = null,
   onRecordPayment,
+  onUpdatePayment,
 }: PaymentModalProps) {
-  const [kind, setKind] = useState<PaymentKind>(defaultKind);
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]!);
-  const [mode, setMode] = useState<PaymentMode>("UPI");
-  const [reference, setReference] = useState("");
+  const [kind, setKind] = useState<PaymentKind>(editingPayment?.kind ?? defaultKind);
+  const [amount, setAmount] = useState(() => (editingPayment ? String(editingPayment.amount) : ""));
+  const [date, setDate] = useState(
+    () => editingPayment?.payment_date ?? new Date().toISOString().split("T")[0]!,
+  );
+  const [mode, setMode] = useState<PaymentMode>(() => editingPayment?.mode ?? "UPI");
+  const [reference, setReference] = useState(() => editingPayment?.reference ?? "");
   const [loading, setLoading] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
-      setKind(defaultKind);
-      setAmount("");
-      setReference("");
+      setKind(editingPayment?.kind ?? defaultKind);
+      setAmount(editingPayment ? String(editingPayment.amount) : "");
+      setReference(editingPayment?.reference ?? "");
+      setMode(editingPayment?.mode ?? "UPI");
+      setDate(editingPayment?.payment_date ?? new Date().toISOString().split("T")[0]!);
       setValidationError(null);
-      setDate(new Date().toISOString().split("T")[0]!);
     }
-  }, [open, defaultKind]);
+  }, [open, defaultKind, editingPayment]);
 
   if (!load || !open) return null;
 
@@ -61,9 +84,9 @@ export function PaymentModal({
   if (kind === "purchase") {
     partyId = load.supplier_id;
     partyName = formatPartyName(load.supplier_name) || "Supplier";
-    billTotal = load.purchase_total;
+    billTotal = getLoadPurchaseTotalIncGst(load);
     existingPaid = load.purchase_paid;
-    remaining = load.purchase_pending;
+    remaining = getLoadPurchasePendingIncGst(load);
   } else if (kind === "freight") {
     partyId = load.agency_id;
     partyName = formatPartyName(load.agency_name) || "Transport Agency";
@@ -78,16 +101,22 @@ export function PaymentModal({
     remaining = load.sale_pending ?? 0;
   }
 
+  // When editing an existing payment, its own amount is excluded from existingOtherPayments
+  const otherPaid = editingPayment
+    ? Math.max(0, existingPaid - Number(editingPayment.amount))
+    : existingPaid;
+  const maxAllowed = editingPayment ? Math.max(0, billTotal - otherPaid) : remaining;
+
   const isReceipt = kind === "sale";
   const parsedAmount = parseFloat(amount);
   const balanceAfter =
-    !isNaN(parsedAmount) && parsedAmount > 0 ? Math.max(0, remaining - parsedAmount) : remaining;
+    !isNaN(parsedAmount) && parsedAmount > 0 ? Math.max(0, maxAllowed - parsedAmount) : maxAllowed;
 
   const handleAmountChange = (val: string) => {
     setAmount(val);
     const num = parseFloat(val);
-    if (!isNaN(num) && num > remaining) {
-      setValidationError(`Amount cannot be more than ${formatINR2(remaining)}.`);
+    if (!isNaN(num) && num > maxAllowed) {
+      setValidationError(`Amount cannot be more than ${formatINR2(maxAllowed)}.`);
     } else {
       setValidationError(null);
     }
@@ -100,22 +129,36 @@ export function PaymentModal({
       setValidationError("Please enter an amount greater than 0.");
       return;
     }
-    if (numAmount > remaining) {
-      setValidationError(`Amount cannot be more than ${formatINR2(remaining)}.`);
+    if (numAmount > maxAllowed) {
+      setValidationError(`Amount cannot be more than ${formatINR2(maxAllowed)}.`);
       return;
     }
 
     try {
       setLoading(true);
-      await onRecordPayment({
-        load_id: load.id,
-        party_id: partyId,
-        kind,
-        amount: numAmount,
-        payment_date: date,
-        mode,
-        reference: reference.trim() || undefined,
-      });
+      if (editingPayment && onUpdatePayment) {
+        await onUpdatePayment({
+          id: editingPayment.id,
+          updates: {
+            amount: numAmount,
+            payment_date: date,
+            mode,
+            reference: reference.trim() || null,
+          },
+          billTotal,
+          existingOtherPayments: otherPaid,
+        });
+      } else {
+        await onRecordPayment({
+          load_id: load.id,
+          party_id: partyId,
+          kind,
+          amount: numAmount,
+          payment_date: date,
+          mode,
+          reference: reference.trim() || undefined,
+        });
+      }
       setAmount("");
       setReference("");
       onOpenChange(false);
@@ -137,12 +180,20 @@ export function PaymentModal({
     <FullScreenPage
       open={open}
       onClose={() => onOpenChange(false)}
-      title={isReceipt ? "Receive Payment" : "Record Payment"}
+      title={
+        editingPayment
+          ? isReceipt
+            ? "Edit Receipt"
+            : "Edit Payment"
+          : isReceipt
+            ? "Receive Payment"
+            : "Record Payment"
+      }
       subtitle={formatTruckNo(load.truck_number)}
       maxWidthClass="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        {kindOptions.length > 1 && (
+        {!editingPayment && kindOptions.length > 1 && (
           <div className="space-y-2">
             <Label className="text-sm font-semibold">Payment For</Label>
             <SegmentedControl
@@ -163,18 +214,18 @@ export function PaymentModal({
           <p className="text-sm font-semibold text-muted-foreground">{partyName}</p>
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-base text-muted-foreground">
-              {isReceipt ? "Pending to receive" : "Pending to give"}
+              {isReceipt ? "Maximum to receive" : "Maximum to give"}
             </span>
             <span
               className={`text-[28px] font-bold tabular-nums whitespace-nowrap ${
                 isReceipt ? "text-positive" : "text-destructive"
               }`}
             >
-              {formatINRWhole(remaining)}
+              {formatINRWhole(maxAllowed)}
             </span>
           </div>
           <p className="text-sm text-muted-foreground tabular-nums">
-            Total bill {formatINR2(billTotal)} · Paid {formatINR2(existingPaid)}
+            Total bill {formatINR2(billTotal)} · Other paid {formatINR2(otherPaid)}
           </p>
         </section>
 
@@ -194,13 +245,13 @@ export function PaymentModal({
               <Label htmlFor="pay-amount" className="text-sm font-semibold">
                 Amount (₹)
               </Label>
-              {remaining > 0 && (
+              {maxAllowed > 0 && (
                 <button
                   type="button"
-                  onClick={() => handleAmountChange(String(remaining))}
+                  onClick={() => handleAmountChange(String(maxAllowed))}
                   className="text-sm font-semibold text-primary underline cursor-pointer"
                 >
-                  Fill full {formatINRWhole(remaining)}
+                  Fill full {formatINRWhole(maxAllowed)}
                 </button>
               )}
             </div>
@@ -213,10 +264,10 @@ export function PaymentModal({
               value={amount}
               onChange={(e) => handleAmountChange(e.target.value)}
               required
-              disabled={remaining <= 0}
+              disabled={maxAllowed <= 0}
               className="text-xl font-bold"
             />
-            {remaining > 0 && !isNaN(parsedAmount) && parsedAmount > 0 && (
+            {maxAllowed > 0 && !isNaN(parsedAmount) && parsedAmount > 0 && (
               <p className="text-sm text-muted-foreground tabular-nums">
                 Balance left after this: {formatINR2(balanceAfter)}
               </p>
@@ -274,10 +325,16 @@ export function PaymentModal({
           type="submit"
           variant="primary"
           loading={loading}
-          disabled={!partyId || remaining <= 0 || !amount || Boolean(validationError)}
+          disabled={!partyId || maxAllowed <= 0 || !amount || Boolean(validationError)}
           className="w-full"
         >
-          {loading ? "Saving..." : isReceipt ? "Save Receipt" : "Save Payment"}
+          {loading
+            ? "Saving..."
+            : editingPayment
+              ? "Update Payment"
+              : isReceipt
+                ? "Save Receipt"
+                : "Save Payment"}
         </Button>
       </form>
     </FullScreenPage>

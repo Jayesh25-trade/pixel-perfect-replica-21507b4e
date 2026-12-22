@@ -27,8 +27,22 @@ interface PartiesViewProps {
     phone?: string | undefined;
     credit_days?: number | undefined;
   }) => Promise<void>;
+  onUpdateParty?:
+    | ((
+        id: string,
+        updates: {
+          name: string;
+          type: PartyType;
+          phone?: string | null | undefined;
+          credit_days?: number | null | undefined;
+        },
+      ) => Promise<void>)
+    | undefined;
+  onSoftDeleteParty?: ((id: string) => Promise<void>) | undefined;
+  onSelectLoad?: ((load: LoadDetail) => void) | undefined;
   onRecordPayment?:
     ((load: LoadDetail, kind?: "purchase" | "freight" | "sale") => void) | undefined;
+  onEditPayment?: ((load: LoadDetail, payment: Payment) => void) | undefined;
   onDeletePayment?: ((paymentId: string) => Promise<void>) | undefined;
 }
 
@@ -62,7 +76,11 @@ export function PartiesView({
   onRetry,
   initialFilter,
   onAddParty,
+  onUpdateParty,
+  onSoftDeleteParty,
+  onSelectLoad,
   onRecordPayment,
+  onEditPayment,
   onDeletePayment,
 }: PartiesViewProps) {
   const [selectedType, setSelectedType] = useState<PartyFilterTab>(
@@ -70,12 +88,12 @@ export function PartiesView({
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [addPartyOpen, setAddPartyOpen] = useState(false);
-  const [statementParty, setStatementParty] = useState<{
-    name: string;
-    type: PartyType;
-    phone?: string | null | undefined;
-    credit_days?: number | null | undefined;
-  } | null>(null);
+  const [statementPartyId, setStatementPartyId] = useState<string | null>(null);
+
+  const statementParty = useMemo(
+    () => (statementPartyId ? (parties.find((p) => p.id === statementPartyId) ?? null) : null),
+    [parties, statementPartyId],
+  );
 
   const mergedParties = useMemo(() => {
     return parties
@@ -200,14 +218,7 @@ export function PartiesView({
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() =>
-                    setStatementParty({
-                      name: p.name,
-                      type: p.type,
-                      phone: p.phone,
-                      credit_days: p.credit_days,
-                    })
-                  }
+                  onClick={() => setStatementPartyId(p.id)}
                   className="w-full rounded-xl border border-border bg-card p-4 text-left transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-1.5">
@@ -257,16 +268,21 @@ export function PartiesView({
         <PartyStatementModal
           open={Boolean(statementParty)}
           onOpenChange={(isOpen) => {
-            if (!isOpen) setStatementParty(null);
+            if (!isOpen) setStatementPartyId(null);
           }}
+          party={statementParty}
           partyName={statementParty.name}
           partyType={statementParty.type}
           partyPhone={statementParty.phone}
           partyCreditDays={statementParty.credit_days}
           loads={loads}
           payments={payments}
+          onSelectLoad={onSelectLoad}
           onRecordPayment={onRecordPayment}
+          onEditPayment={onEditPayment}
           onDeletePayment={onDeletePayment}
+          onUpdateParty={onUpdateParty}
+          onDeleteParty={onSoftDeleteParty}
         />
       )}
     </>

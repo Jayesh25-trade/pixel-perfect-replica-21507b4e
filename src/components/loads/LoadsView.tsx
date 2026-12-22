@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { QueryErrorState } from "@/components/common/QueryErrorState";
 import type { LoadDetail } from "@/hooks/use-load-accounts";
-import { computeCommissionForDate, useCommissionRules } from "@/lib/sardarji-commission";
+import { computeLoadIncGstProfit, useCommissionRules } from "@/lib/sardarji-commission";
 import type { EnrichedChallan } from "@/hooks/use-formomatic-challans";
 import {
   formatDateUI,
@@ -107,7 +107,7 @@ export function LoadsView({
         )}
       </div>
 
-      {/* Minimal Truck Cards */}
+      {/* Minimal Truck Cards (Inc GST Profit) */}
       {filteredLoads.length === 0 ? (
         <EmptyState
           icon={<Truck className="h-6 w-6" />}
@@ -123,13 +123,8 @@ export function LoadsView({
       ) : (
         <div className="space-y-3">
           {filteredLoads.map((l) => {
-            const isSold = Boolean(l.sale_date);
+            const incGstProfit = computeLoadIncGstProfit(l, commissionRules);
             const tons = l.tons_received ?? l.tons_bought ?? 0;
-            const netProfit =
-              isSold && l.profit !== null
-                ? l.profit -
-                  computeCommissionForDate(tons, l.sale_date || l.load_date, commissionRules)
-                : null;
             const routeText = l.buyer_name
               ? `${formatPartyName(l.supplier_name)} → ${formatPartyName(l.buyer_name)}`
               : formatPartyName(l.supplier_name);
@@ -154,13 +149,15 @@ export function LoadsView({
                 </div>
 
                 <div className="text-right shrink-0 space-y-1">
-                  {netProfit !== null ? (
+                  {incGstProfit !== null ? (
                     <div
                       className={`text-base font-bold tabular-nums whitespace-nowrap ${
-                        netProfit >= 0 ? "text-positive" : "text-destructive"
+                        incGstProfit.netProfit >= 0 ? "text-positive" : "text-destructive"
                       }`}
                     >
-                      {netProfit >= 0 ? `+${formatINRWhole(netProfit)}` : formatINRWhole(netProfit)}
+                      {incGstProfit.netProfit >= 0
+                        ? `+${formatINRWhole(incGstProfit.netProfit)}`
+                        : formatINRWhole(incGstProfit.netProfit)}
                     </div>
                   ) : (
                     <span className="inline-block rounded-full bg-warning-subtle px-2.5 py-0.5 text-sm font-semibold text-warning whitespace-nowrap">

@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/use-auth";
 import { LoginView } from "@/components/auth/LoginView";
 import { UnauthorizedView } from "@/components/auth/UnauthorizedView";
-import { useLoadAccounts, type LoadDetail } from "@/hooks/use-load-accounts";
+import { useLoadAccounts, type LoadDetail, type Payment } from "@/hooks/use-load-accounts";
 import { AppHeader, BottomTabBar, type ActiveTab } from "@/components/navigation/BottomTabBar";
 import { AppLogo } from "@/components/common/AppLogo";
 import { HomeView } from "@/components/home/HomeView";
@@ -60,6 +60,10 @@ function AppIndex() {
     load: LoadDetail;
     kind: PaymentKind;
   } | null>(null);
+  const [editingPayment, setEditingPayment] = useState<{
+    load: LoadDetail;
+    payment: Payment;
+  } | null>(null);
   const [partiesFilter, setPartiesFilter] = useState<"all" | "buyer" | "payable">("all");
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -89,8 +93,11 @@ function AppIndex() {
     createLoad,
     updateLoad,
     createParty,
+    updateParty,
+    softDeleteParty,
     softDeleteLoad,
     recordPayment,
+    updatePayment,
     deletePayment,
     updateSettings,
   } = useLoadAccounts({ enabled: isAuthorized });
@@ -242,7 +249,15 @@ function AppIndex() {
             error={errorParties}
             onRetry={refetchParties}
             initialFilter={partiesFilter}
-            onRecordPayment={(load, kind) => setPaymentTarget({ load, kind: kind ?? "purchase" })}
+            onSelectLoad={(load) => setSelectedLoad(load)}
+            onRecordPayment={(load, kind) => {
+              setEditingPayment(null);
+              setPaymentTarget({ load, kind: kind ?? "purchase" });
+            }}
+            onEditPayment={(load, payment) => {
+              setEditingPayment({ load, payment });
+              setPaymentTarget({ load, kind: payment.kind });
+            }}
             onDeletePayment={deletePayment}
             onAddParty={async (p) => {
               await createParty({
@@ -252,6 +267,10 @@ function AppIndex() {
                 credit_days: p.credit_days ?? null,
               });
             }}
+            onUpdateParty={async (id, updates) => {
+              await updateParty({ id, updates });
+            }}
+            onSoftDeleteParty={softDeleteParty}
           />
         )}
 
@@ -374,10 +393,16 @@ function AppIndex() {
           }}
           onRecordPaymentClick={(load, kind) => {
             setSelectedLoad(null);
+            setEditingPayment(null);
             setPaymentTarget({
               load,
               kind: kind ?? (load.buyer_id ? "sale" : "purchase"),
             });
+          }}
+          onEditPaymentClick={(load, payment) => {
+            setSelectedLoad(null);
+            setEditingPayment({ load, payment });
+            setPaymentTarget({ load, kind: payment.kind });
           }}
           onDeletePayment={deletePayment}
           onSoftDelete={async (id) => {
@@ -386,16 +411,23 @@ function AppIndex() {
         />
       )}
 
-      {/* Record Payment Sheet */}
+      {/* Record / Edit Payment Sheet */}
       {paymentTarget && (
         <PaymentModal
-          key={`${paymentTarget.load.id}-${paymentTarget.kind}`}
+          key={`${paymentTarget.load.id}-${paymentTarget.kind}-${editingPayment?.payment.id ?? "new"}`}
           open={!!paymentTarget}
           onOpenChange={(open) => {
-            if (!open) setPaymentTarget(null);
+            if (!open) {
+              setPaymentTarget(null);
+              setEditingPayment(null);
+            }
           }}
           load={paymentTarget.load}
           defaultKind={paymentTarget.kind}
+          editingPayment={editingPayment?.payment ?? null}
+          onUpdatePayment={async (params) => {
+            await updatePayment(params);
+          }}
           onRecordPayment={async (p) => {
             let bill = 0;
             let existing = 0;

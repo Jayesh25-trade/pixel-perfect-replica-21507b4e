@@ -9,11 +9,16 @@ import {
   ArrowUpRight,
   CreditCard,
   Trash2,
+  Edit,
+  ChevronRight,
+  AlertCircle,
 } from "lucide-react";
 import { FullScreenPage } from "@/components/common/FullScreenPage";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type { LoadDetail, Payment } from "@/hooks/use-load-accounts";
+import { AddPartyDialog } from "@/components/parties/AddPartyDialog";
+import type { LoadDetail, Party, Payment } from "@/hooks/use-load-accounts";
+import type { PartyType } from "@/lib/calculations";
 import { formatTons, formatDate } from "@/lib/calculations";
 import {
   formatDateUI,
@@ -42,32 +47,56 @@ export interface LedgerEntry {
 interface PartyStatementModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  party?: Party | undefined;
   partyName: string;
   partyType: "supplier" | "agency" | "buyer";
   partyPhone?: string | null | undefined;
   partyCreditDays?: number | null | undefined;
   loads: LoadDetail[];
   payments?: Payment[] | undefined;
+  onSelectLoad?: ((load: LoadDetail) => void) | undefined;
   onRecordPayment?:
     ((load: LoadDetail, kind?: "purchase" | "freight" | "sale") => void) | undefined;
+  onEditPayment?: ((load: LoadDetail, payment: Payment) => void) | undefined;
   onDeletePayment?: ((paymentId: string) => Promise<void>) | undefined;
+  onUpdateParty?:
+    | ((
+        id: string,
+        updates: {
+          name: string;
+          type: PartyType;
+          phone?: string | null | undefined;
+          credit_days?: number | null | undefined;
+        },
+      ) => Promise<void>)
+    | undefined;
+  onDeleteParty?: ((id: string) => Promise<void>) | undefined;
 }
 
 export function PartyStatementModal({
   open,
   onOpenChange,
+  party,
   partyName,
   partyType,
   partyPhone,
   partyCreditDays,
   loads,
   payments = [],
+  onSelectLoad,
   onRecordPayment,
+  onEditPayment,
   onDeletePayment,
+  onUpdateParty,
+  onDeleteParty,
 }: PartyStatementModalProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [voidPaymentId, setVoidPaymentId] = useState<string | null>(null);
   const [deletingPayment, setDeletingPayment] = useState(false);
+  const [editPartyOpen, setEditPartyOpen] = useState(false);
+  const [confirmDeletePartyOpen, setConfirmDeletePartyOpen] = useState(false);
+  const [deletingParty, setDeletingParty] = useState(false);
+  const [partyActionError, setPartyActionError] = useState<string | null>(null);
 
   const cleanPartyName = formatPartyName(partyName);
 
@@ -338,6 +367,24 @@ export function PartyStatementModal({
     }
   };
 
+  const handleConfirmDeleteParty = async () => {
+    if (!onDeleteParty || !party) return;
+    try {
+      setDeletingParty(true);
+      setPartyActionError(null);
+      await onDeleteParty(party.id);
+      setConfirmDeletePartyOpen(false);
+      onOpenChange(false);
+    } catch (err) {
+      setConfirmDeletePartyOpen(false);
+      setPartyActionError(
+        err instanceof Error ? err.message : "Could not delete party. Please try again.",
+      );
+    } finally {
+      setDeletingParty(false);
+    }
+  };
+
   if (!open) return null;
 
   const isBuyer = partyType === "buyer";
@@ -430,9 +477,52 @@ export function PartyStatementModal({
               <span>{isBuyer ? "Receive Payment" : "Record Payment"}</span>
             </Button>
           )}
+
+          {party && (onUpdateParty || onDeleteParty) && (
+            <div className="flex items-center gap-2 pt-1 no-print">
+              {onUpdateParty && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setPartyActionError(null);
+                    setEditPartyOpen(true);
+                  }}
+                  className="flex-1"
+                >
+                  <Edit className="h-4 w-4" />
+                  <span>Edit Party</span>
+                </Button>
+              )}
+              {onDeleteParty && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setPartyActionError(null);
+                    setConfirmDeletePartyOpen(true);
+                  }}
+                  className="flex-1 text-destructive hover:text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>Delete Party</span>
+                </Button>
+              )}
+            </div>
+          )}
+
+          {partyActionError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive-subtle px-3 py-2.5 text-sm font-medium text-destructive no-print"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{partyActionError}</span>
+            </div>
+          )}
         </section>
 
-        {/* Simple Entries List: Date, Truck, Amount, Running Balance */}
+        {/* Simple Entries List: Date, Truck (clickable to full bill), Amount, Running Balance */}
         <section className="space-y-3">
           <h2 className="text-lg font-bold text-foreground">
             Account History ({ledgerEntries.length})
@@ -453,6 +543,12 @@ export function PartyStatementModal({
                     ? "Payment Received"
                     : "Payment Given"
                   : "Bill";
+                const paymentObj = e.paymentId
+                  ? partyPayments.find((p) => p.id === e.paymentId)
+                  : undefined;
+                const matchedLoad =
+                  e.load ??
+                  (paymentObj ? partyLoads.find((l) => l.id === paymentObj.load_id) : undefined);
 
                 return (
                   <div
@@ -488,9 +584,28 @@ export function PartyStatementModal({
                             {formatDateUI(e.date)}
                           </span>
                         </div>
-                        <p className="text-base font-semibold text-foreground whitespace-nowrap">
-                          {e.reference || "-"}
-                        </p>
+                        {matchedLoad && onSelectLoad ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenChange(false);
+                              onSelectLoad(matchedLoad);
+                            }}
+                            className="group inline-flex items-center gap-1.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                          >
+                            <span className="text-base font-bold text-primary group-hover:underline whitespace-nowrap">
+                              {e.reference || formatTruckNo(matchedLoad.truck_number)}
+                            </span>
+                            <span className="inline-flex items-center text-xs font-semibold text-link">
+                              Open Bill
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </span>
+                          </button>
+                        ) : (
+                          <p className="text-base font-semibold text-foreground whitespace-nowrap">
+                            {e.reference || "-"}
+                          </p>
+                        )}
                       </div>
 
                       <div className="text-right shrink-0 space-y-1">
@@ -511,15 +626,29 @@ export function PartyStatementModal({
                       </div>
                     </div>
 
-                    {isPaymentEntry && e.paymentId && onDeletePayment && (
-                      <div className="flex justify-end pt-1 border-t border-border/50 no-print">
-                        <button
-                          type="button"
-                          onClick={() => setVoidPaymentId(e.paymentId!)}
-                          className="inline-flex items-center gap-1 text-sm font-semibold text-destructive hover:underline cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" /> Delete Payment
-                        </button>
+                    {isPaymentEntry && e.paymentId && (onEditPayment || onDeletePayment) && (
+                      <div className="flex justify-end gap-4 pt-1 border-t border-border/50 no-print">
+                        {onEditPayment && paymentObj && matchedLoad && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenChange(false);
+                              onEditPayment(matchedLoad, paymentObj);
+                            }}
+                            className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline cursor-pointer"
+                          >
+                            <Edit className="h-4 w-4" /> Edit Payment
+                          </button>
+                        )}
+                        {onDeletePayment && (
+                          <button
+                            type="button"
+                            onClick={() => setVoidPaymentId(e.paymentId!)}
+                            className="inline-flex items-center gap-1 text-sm font-semibold text-destructive hover:underline cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" /> Delete Payment
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -543,6 +672,30 @@ export function PartyStatementModal({
         loading={deletingPayment}
         onConfirm={handleConfirmDeletePayment}
       />
+
+      {party && (
+        <AddPartyDialog
+          open={editPartyOpen}
+          onOpenChange={setEditPartyOpen}
+          initialParty={party}
+          onPartyCreated={async () => {}}
+          onPartyUpdated={onUpdateParty}
+        />
+      )}
+
+      {party && (
+        <ConfirmDialog
+          open={confirmDeletePartyOpen}
+          onOpenChange={setConfirmDeletePartyOpen}
+          title={`Delete ${cleanPartyName}?`}
+          description="Parties that already have truck bills cannot be deleted. Parties with no trucks will be safely removed."
+          confirmLabel="Delete Party"
+          cancelLabel="Cancel"
+          variant="danger"
+          loading={deletingParty}
+          onConfirm={handleConfirmDeleteParty}
+        />
+      )}
     </>
   );
 }

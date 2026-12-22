@@ -392,6 +392,72 @@ export function useLoadAccounts(options?: { enabled?: boolean }) {
     },
   });
 
+  // Update Party Mutation
+  const updatePartyMutation = useMutation({
+    mutationFn: async ({
+      id,
+      updates,
+    }: {
+      id: string;
+      updates: {
+        name: string;
+        type: PartyType;
+        phone?: string | null | undefined;
+        credit_days?: number | null | undefined;
+      };
+    }) => {
+      const { data, error } = await supabase
+        .from("parties")
+        .update({
+          name: updates.name,
+          type: updates.type,
+          phone: updates.phone ?? null,
+          credit_days: updates.credit_days ?? null,
+        })
+        .eq("id", id)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data as Party;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["parties"] });
+      queryClient.invalidateQueries({ queryKey: ["party_balances"] });
+      queryClient.invalidateQueries({ queryKey: ["loads"] });
+      toast.success("Party updated!");
+    },
+    onError: (err: Error) => {
+      toast.error(`Failed to update party: ${err.message}`);
+    },
+  });
+
+  // Soft-Delete Party Mutation
+  const softDeletePartyMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const inUse = (loadsQuery.data ?? []).some(
+        (l) => l.supplier_id === id || l.agency_id === id || l.buyer_id === id,
+      );
+      if (inUse) {
+        throw new Error("Cannot delete this party because existing trucks use it.");
+      }
+      const { error } = await supabase
+        .from("parties")
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("id", id);
+
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["parties"] });
+      queryClient.invalidateQueries({ queryKey: ["party_balances"] });
+      toast.success("Party removed.");
+    },
+    onError: (err: Error) => {
+      toast.error(err.message);
+    },
+  });
+
   // Record Payment Mutation (Enforcing client guard and trigger guard)
   const recordPaymentMutation = useMutation({
     mutationFn: async ({
@@ -428,6 +494,59 @@ export function useLoadAccounts(options?: { enabled?: boolean }) {
     },
     onError: (err: Error) => {
       toast.error(`Payment rejected: ${err.message}`);
+    },
+  });
+
+  // Update Payment Mutation
+  const updatePaymentMutation = useMutation({
+    mutationFn: async ({
+      id,
+      updates,
+      billTotal,
+      existingOtherPayments,
+    }: {
+      id: string;
+      updates: {
+        amount: number;
+        payment_date: string;
+        mode: PaymentMode;
+        reference?: string | null | undefined;
+      };
+      billTotal: number;
+      existingOtherPayments: number;
+    }) => {
+      const capCheck = validatePaymentCap({
+        bill_total: billTotal,
+        existing_payments: existingOtherPayments,
+        new_payment: updates.amount,
+      });
+      if (!capCheck.valid) {
+        throw new Error(capCheck.error ?? "Payment exceeds remaining balance.");
+      }
+
+      const { data, error } = await supabase
+        .from("payments")
+        .update({
+          amount: updates.amount,
+          payment_date: updates.payment_date,
+          mode: updates.mode,
+          reference: updates.reference ?? null,
+        })
+        .eq("id", id)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["payments"] });
+      queryClient.invalidateQueries({ queryKey: ["loads"] });
+      queryClient.invalidateQueries({ queryKey: ["party_balances"] });
+      toast.success("Payment updated!");
+    },
+    onError: (err: Error) => {
+      toast.error(`Failed to update payment: ${err.message}`);
     },
   });
 
@@ -515,8 +634,12 @@ export function useLoadAccounts(options?: { enabled?: boolean }) {
     isUpdatingLoad: updateLoadMutation.isPending,
     softDeleteLoad: softDeleteLoadMutation.mutateAsync,
     createParty: createPartyMutation.mutateAsync,
+    updateParty: updatePartyMutation.mutateAsync,
+    softDeleteParty: softDeletePartyMutation.mutateAsync,
     recordPayment: recordPaymentMutation.mutateAsync,
     isRecordingPayment: recordPaymentMutation.isPending,
+    updatePayment: updatePaymentMutation.mutateAsync,
+    isUpdatingPayment: updatePaymentMutation.isPending,
     deletePayment: deletePaymentMutation.mutateAsync,
     isDeletingPayment: deletePaymentMutation.isPending,
     updateSettings: updateSettingsMutation.mutateAsync,

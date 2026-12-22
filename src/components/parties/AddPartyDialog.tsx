@@ -4,6 +4,7 @@ import { FullScreenPage } from "@/components/common/FullScreenPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { Party } from "@/hooks/use-load-accounts";
 import type { PartyType } from "@/lib/calculations";
 
 interface AddPartyDialogProps {
@@ -11,12 +12,24 @@ interface AddPartyDialogProps {
   onOpenChange: (open: boolean) => void;
   defaultType?: PartyType | undefined;
   lockType?: boolean | undefined;
+  initialParty?: Party | null | undefined;
   onPartyCreated: (party: {
     name: string;
     type: PartyType;
     phone?: string | undefined;
     credit_days?: number | undefined;
   }) => Promise<void>;
+  onPartyUpdated?:
+    | ((
+        id: string,
+        updates: {
+          name: string;
+          type: PartyType;
+          phone?: string | null | undefined;
+          credit_days?: number | null | undefined;
+        },
+      ) => Promise<void>)
+    | undefined;
 }
 
 export function AddPartyDialog({
@@ -24,8 +37,11 @@ export function AddPartyDialog({
   onOpenChange,
   defaultType = "supplier",
   lockType = false,
+  initialParty = null,
   onPartyCreated,
+  onPartyUpdated,
 }: AddPartyDialogProps) {
+  const isEditing = Boolean(initialParty);
   const [name, setName] = useState("");
   const [type, setType] = useState<PartyType>(defaultType);
   const [phone, setPhone] = useState("");
@@ -35,10 +51,20 @@ export function AddPartyDialog({
 
   useEffect(() => {
     if (open) {
-      setType(defaultType);
+      if (initialParty) {
+        setName(initialParty.name);
+        setType(initialParty.type);
+        setPhone(initialParty.phone ?? "");
+        setCreditDays(String(initialParty.credit_days ?? 30));
+      } else {
+        setName("");
+        setType(defaultType);
+        setPhone("");
+        setCreditDays("30");
+      }
       setErrorMsg(null);
     }
-  }, [open, defaultType]);
+  }, [open, defaultType, initialParty]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,14 +83,21 @@ export function AddPartyDialog({
 
     try {
       setLoading(true);
-      await onPartyCreated({
-        name: name.trim(),
-        type,
-        phone: cleanPhone || undefined,
-        credit_days: type === "buyer" ? parseInt(creditDays, 10) || 30 : undefined,
-      });
-      setName("");
-      setPhone("");
+      if (initialParty && onPartyUpdated) {
+        await onPartyUpdated(initialParty.id, {
+          name: name.trim(),
+          type,
+          phone: cleanPhone || null,
+          credit_days: type === "buyer" ? parseInt(creditDays, 10) || 30 : null,
+        });
+      } else {
+        await onPartyCreated({
+          name: name.trim(),
+          type,
+          phone: cleanPhone || undefined,
+          credit_days: type === "buyer" ? parseInt(creditDays, 10) || 30 : undefined,
+        });
+      }
       onOpenChange(false);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "Could not save party.");
@@ -77,8 +110,8 @@ export function AddPartyDialog({
     <FullScreenPage
       open={open}
       onClose={() => onOpenChange(false)}
-      title="Add Party"
-      subtitle="Add a new buyer, supplier or transporter"
+      title={isEditing ? "Edit Party" : "Add Party"}
+      subtitle={isEditing ? "Update party details" : "Add a new buyer, supplier or transporter"}
       maxWidthClass="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -113,7 +146,7 @@ export function AddPartyDialog({
             <select
               id="party-type"
               value={type}
-              disabled={lockType}
+              disabled={lockType || isEditing}
               onChange={(e) => setType(e.target.value as PartyType)}
               className="flex h-12 min-h-12 w-full rounded-lg border border-input bg-card px-3.5 py-2.5 text-base text-foreground disabled:opacity-70"
             >
@@ -162,7 +195,7 @@ export function AddPartyDialog({
           disabled={loading || !name.trim()}
           className="w-full"
         >
-          {loading ? "Saving..." : "Save Party"}
+          {loading ? "Saving..." : isEditing ? "Update Party" : "Save Party"}
         </Button>
       </form>
     </FullScreenPage>

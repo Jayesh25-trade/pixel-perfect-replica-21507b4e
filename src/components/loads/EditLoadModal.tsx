@@ -133,7 +133,7 @@ export function EditLoadModal({
       saleAmount = Math.round(tr * sr * 100) / 100;
       saleGst = Math.round(saleAmount * (gstRate / 100) * 100) / 100;
       saleTotal = Math.round((saleAmount + saleGst) * 100) / 100;
-      profit = Math.round((saleAmount - purchaseAmount - freightTotal) * 100) / 100;
+      profit = Math.round((saleTotal - purchaseTotal - freightTotal) * 100) / 100;
       sardarjiRate = getSardarjiRateForDate(saleDate || loadDate, commissionRules);
       sardarjiComm = computeCommissionForDate(tr, saleDate || loadDate, commissionRules);
       netProfit = Math.round((profit - sardarjiComm) * 100) / 100;
@@ -678,7 +678,7 @@ export function EditLoadModal({
                           </span>
                         </div>
                         <div className="flex justify-between items-baseline gap-3 pt-3 border-t border-border">
-                          <span className="text-lg font-bold">Final Profit</span>
+                          <span className="text-lg font-bold">Final Profit (Inc GST)</span>
                           <span
                             className={`text-[28px] font-bold tabular-nums whitespace-nowrap ${
                               preview.netProfit >= 0 ? "text-positive" : "text-destructive"

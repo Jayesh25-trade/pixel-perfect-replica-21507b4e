@@ -17,7 +17,9 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { LoadDetail, Payment } from "@/hooks/use-load-accounts";
 import type { PaymentKind } from "@/lib/calculations";
 import {
-  computeCommissionForDate,
+  computeLoadIncGstProfit,
+  getLoadPurchasePendingIncGst,
+  getLoadPurchaseTotalIncGst,
   getSardarjiRateForDate,
   useCommissionRules,
 } from "@/lib/sardarji-commission";
@@ -38,6 +40,7 @@ interface LoadDetailSheetProps {
   onOpenChange: (open: boolean) => void;
   payments?: Payment[];
   onRecordPaymentClick: (load: LoadDetail, kind?: PaymentKind) => void;
+  onEditPaymentClick?: (load: LoadDetail, payment: Payment) => void;
   onEditLoadClick: (load: LoadDetail) => void;
   onSoftDelete: (id: string) => Promise<void>;
   onDeletePayment?: (paymentId: string) => Promise<void>;
@@ -50,6 +53,7 @@ export function LoadDetailSheet({
   onOpenChange,
   payments = [],
   onRecordPaymentClick,
+  onEditPaymentClick,
   onEditLoadClick,
   onSoftDelete,
   onDeletePayment,
@@ -72,10 +76,7 @@ export function LoadDetailSheet({
   const freightPayments = loadPayments.filter((p) => p.kind === "freight");
   const salePayments = loadPayments.filter((p) => p.kind === "sale");
 
-  const purchaseTotal =
-    load.material === "coal" && (load.purchase_tcs === undefined || load.purchase_tcs === 0)
-      ? Math.round(((load.purchase_amount ?? 0) + (load.purchase_gst ?? 0)) * 1.02 * 100) / 100
-      : load.purchase_total;
+  const purchaseTotal = getLoadPurchaseTotalIncGst(load);
 
   const purchaseTcsValue =
     load.purchase_tcs !== undefined && load.purchase_tcs > 0
@@ -84,21 +85,14 @@ export function LoadDetailSheet({
         ? Math.round(((load.purchase_amount ?? 0) + (load.purchase_gst ?? 0)) * 0.02 * 100) / 100
         : 0;
 
-  const purchasePending =
-    load.material === "coal" && (load.purchase_tcs === undefined || load.purchase_tcs === 0)
-      ? Math.max(0, Math.round((purchaseTotal - (load.purchase_paid ?? 0)) * 100) / 100)
-      : load.purchase_pending;
+  const purchasePending = getLoadPurchasePendingIncGst(load);
 
-  const tonsSold = load.tons_received ?? load.tons_bought ?? 0;
   const loadCommDate = load.sale_date || load.load_date;
   const sardarjiRate = getSardarjiRateForDate(loadCommDate, commissionRules);
-  const sardarjiComm = load.sale_date
-    ? computeCommissionForDate(tonsSold, loadCommDate, commissionRules)
-    : 0;
-  const netProfit =
-    load.sale_date && load.profit !== null
-      ? Math.round((load.profit - sardarjiComm) * 100) / 100
-      : null;
+  const profitInfo = computeLoadIncGstProfit(load, commissionRules);
+  const sardarjiComm = profitInfo?.commission ?? 0;
+  const grossBeforeSardarji = profitInfo?.grossBeforeSardarji ?? null;
+  const netProfit = profitInfo?.netProfit ?? null;
 
   const loadedTons = load.tons_bought ?? 0;
   const receivedTons = load.tons_received ?? 0;
@@ -206,15 +200,24 @@ export function LoadDetailSheet({
             </div>
 
             <div className="text-right space-y-0.5">
-              <span className="text-sm font-semibold text-muted-foreground block">Profit</span>
+              <span className="text-sm font-semibold text-muted-foreground block">
+                Profit (Inc GST)
+              </span>
               {netProfit !== null ? (
-                <div
-                  className={`text-[28px] font-bold tabular-nums leading-tight whitespace-nowrap ${
-                    netProfit >= 0 ? "text-positive" : "text-destructive"
-                  }`}
-                >
-                  {netProfit >= 0 ? `+${formatINRWhole(netProfit)}` : formatINRWhole(netProfit)}
-                </div>
+                <>
+                  <div
+                    className={`text-[28px] font-bold tabular-nums leading-tight whitespace-nowrap ${
+                      netProfit >= 0 ? "text-positive" : "text-destructive"
+                    }`}
+                  >
+                    {netProfit >= 0 ? `+${formatINRWhole(netProfit)}` : formatINRWhole(netProfit)}
+                  </div>
+                  {grossBeforeSardarji !== null && (
+                    <div className="text-xs font-medium text-muted-foreground tabular-nums">
+                      Before Sardarji: {formatINRWhole(grossBeforeSardarji)}
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="text-[28px] font-bold text-muted-foreground leading-tight whitespace-nowrap">
                   Pending
@@ -411,10 +414,23 @@ export function LoadDetailSheet({
                           {p.reference ? ` · ${p.reference}` : ""}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-destructive tabular-nums whitespace-nowrap">
+                      <div className="flex items-center gap-1">
+                        <span className="font-bold text-destructive tabular-nums whitespace-nowrap mr-1">
                           {formatINR2(p.amount)}
                         </span>
+                        {onEditPaymentClick && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenChange(false);
+                              onEditPaymentClick(load, p);
+                            }}
+                            aria-label="Edit payment"
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </button>
+                        )}
                         {onDeletePayment && (
                           <button
                             type="button"
@@ -545,10 +561,23 @@ export function LoadDetailSheet({
                           {p.reference ? ` · ${p.reference}` : ""}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-destructive tabular-nums whitespace-nowrap">
+                      <div className="flex items-center gap-1">
+                        <span className="font-bold text-destructive tabular-nums whitespace-nowrap mr-1">
                           {formatINR2(p.amount)}
                         </span>
+                        {onEditPaymentClick && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenChange(false);
+                              onEditPaymentClick(load, p);
+                            }}
+                            aria-label="Edit payment"
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </button>
+                        )}
                         {onDeletePayment && (
                           <button
                             type="button"
@@ -656,10 +685,22 @@ export function LoadDetailSheet({
                       <span className="text-muted-foreground">
                         Sardarji Commission (₹{sardarjiRate}/t)
                       </span>
-                      <span className="font-semibold tabular-nums whitespace-nowrap">
+                      <span className="font-semibold tabular-nums whitespace-nowrap text-warning">
                         {formatINR2(sardarjiComm)}
                       </span>
                     </div>
+                    {netProfit !== null && (
+                      <div className="flex justify-between gap-3 pt-2 border-t border-border font-bold">
+                        <span>Net Profit (Inc GST)</span>
+                        <span
+                          className={`tabular-nums whitespace-nowrap ${
+                            netProfit >= 0 ? "text-positive" : "text-destructive"
+                          }`}
+                        >
+                          {netProfit >= 0 ? `+${formatINR2(netProfit)}` : formatINR2(netProfit)}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between gap-3">
                       <span className="text-muted-foreground">Received</span>
                       <span className="font-semibold text-positive tabular-nums whitespace-nowrap">
@@ -703,10 +744,23 @@ export function LoadDetailSheet({
                               {p.reference ? ` · ${p.reference}` : ""}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-positive tabular-nums whitespace-nowrap">
+                          <div className="flex items-center gap-1">
+                            <span className="font-bold text-positive tabular-nums whitespace-nowrap mr-1">
                               +{formatINR2(p.amount)}
                             </span>
+                            {onEditPaymentClick && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onOpenChange(false);
+                                  onEditPaymentClick(load, p);
+                                }}
+                                aria-label="Edit payment"
+                                className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
+                              >
+                                <Edit className="h-4 w-4" />
+                              </button>
+                            )}
                             {onDeletePayment && (
                               <button
                                 type="button"

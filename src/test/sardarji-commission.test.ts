@@ -1,16 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeEach } from "vitest";
 import {
+  addSardarjiPayment,
   computeCommissionForDate,
+  deleteSardarjiPayment,
+  getSardarjiPayments,
   getSardarjiRateForDate,
+  updateSardarjiPayment,
   type CommissionRule,
 } from "@/lib/sardarji-commission";
 
-describe("Sardarji Commission Effective-Date Schedule", () => {
+describe("Sardarji Commission Effective-Date Schedule & Payments CRUD", () => {
   const rules: CommissionRule[] = [
     { ratePerTon: 100, effectiveFrom: "2000-01-01" },
     { ratePerTon: 120, effectiveFrom: "2027-01-01" },
     { ratePerTon: 150, effectiveFrom: "2027-06-01" },
   ];
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
 
   it("keeps historical loads at their original rate before the effective date", () => {
     expect(getSardarjiRateForDate("2026-11-22", rules)).toBe(100);
@@ -25,5 +33,30 @@ describe("Sardarji Commission Effective-Date Schedule", () => {
 
     expect(getSardarjiRateForDate("2027-06-01", rules)).toBe(150);
     expect(computeCommissionForDate(30.5, "2027-07-10", rules)).toBe(4575);
+  });
+
+  it("supports full CRUD for Sardarji commission payments", () => {
+    const afterAdd = addSardarjiPayment({
+      amount: 5000,
+      payment_date: "2026-12-20",
+      mode: "UPI",
+      reference: "UTR123",
+    });
+    expect(afterAdd).toHaveLength(1);
+    const createdId = afterAdd[0]!.id;
+    expect(afterAdd[0]!.amount).toBe(5000);
+
+    const afterUpdate = updateSardarjiPayment(createdId, {
+      amount: 7500,
+      payment_date: "2026-12-21",
+      mode: "Cash",
+      reference: "Cash given",
+    });
+    expect(afterUpdate[0]!.amount).toBe(7500);
+    expect(afterUpdate[0]!.mode).toBe("Cash");
+
+    const afterDelete = deleteSardarjiPayment(createdId);
+    expect(afterDelete).toHaveLength(0);
+    expect(getSardarjiPayments()).toHaveLength(0);
   });
 });
