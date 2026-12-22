@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, IndianRupee, Package, Plus } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, IndianRupee, Package, Plus, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -60,6 +60,7 @@ export function HomeView({
     let periodSales = 0;
     let periodTonsSold = 0;
     let periodNetProfit = 0;
+    let periodSardarjiCommission = 0;
 
     loads.forEach((l) => {
       if (l.sale_pending && l.sale_pending > 0) {
@@ -86,9 +87,10 @@ export function HomeView({
       if (matchesPeriod) {
         periodSales += l.sale_amount ?? 0;
         const tons = l.tons_received ?? l.tons_bought ?? 0;
+        const comm = computeSardarjiCommission(tons);
         periodTonsSold += tons;
+        periodSardarjiCommission += comm;
         if (l.profit !== null) {
-          const comm = computeSardarjiCommission(tons);
           periodNetProfit += l.profit - comm;
         }
       }
@@ -101,6 +103,7 @@ export function HomeView({
       periodSales,
       periodTonsSold,
       periodNetProfit,
+      periodSardarjiCommission,
     };
   }, [loads, period, thisMonthKey, lastMonthKey]);
 
@@ -110,7 +113,8 @@ export function HomeView({
     return (
       <div className="space-y-4 px-4 py-5 pb-28 lg:pb-12 max-w-6xl mx-auto">
         <Skeleton className="h-12 w-72 rounded-lg" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Skeleton className="h-32 rounded-xl" />
           <Skeleton className="h-32 rounded-xl" />
           <Skeleton className="h-32 rounded-xl" />
           <Skeleton className="h-32 rounded-xl" />
@@ -162,8 +166,8 @@ export function HomeView({
         />
       </div>
 
-      {/* Three Large Cards Only: You will get, You have to give, Profit */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Summary Cards: You will get, You have to give, Profit, Sardarji Commission */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="You will get"
           value={formatINRWhole(metrics.youWillGet)}
@@ -201,6 +205,13 @@ export function HomeView({
           }
           icon={<IndianRupee className="h-5 w-5" />}
           subtext={periodSubtext}
+        />
+
+        <StatCard
+          label="Sardarji Commission"
+          value={formatINRWhole(metrics.periodSardarjiCommission)}
+          icon={<Scale className="h-5 w-5" />}
+          subtext={`₹100/t · ${formatTons2(metrics.periodTonsSold)}`}
         />
       </div>
 
