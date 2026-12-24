@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { MotionConfig } from "motion/react";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider } from "@/components/common/ThemeProvider";
 
@@ -88,7 +89,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "description",
         content: "Mobile-first partner load accounts, truck ledger and cash tracking.",
       },
-      { name: "theme-color", content: "#0B2545" },
+      { name: "theme-color", content: "#0B1F3A" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { property: "og:title", content: "Aarav Traders – Load Accounts" },
@@ -186,10 +187,12 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <Outlet />
-        <Toaster position="top-center" richColors />
-      </ThemeProvider>
+      <MotionConfig reducedMotion="user">
+        <ThemeProvider>
+          <Outlet />
+          <Toaster position="top-center" richColors />
+        </ThemeProvider>
+      </MotionConfig>
     </QueryClientProvider>
   );
 }

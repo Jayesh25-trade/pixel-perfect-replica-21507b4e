@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 
 interface FullScreenPageProps {
@@ -38,12 +39,17 @@ export function FullScreenPage({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
+  const prefersReduced = useReducedMotion();
+
   if (!open) return null;
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
+      initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: "easeOut" }}
       className="fixed inset-0 z-50 flex flex-col bg-background text-foreground print:static print:inset-auto"
     >
       {/* Top Bar with Back Arrow */}
@@ -88,6 +94,6 @@ export function FullScreenPage({
           <div className={cn("mx-auto px-4 py-3", maxWidthClass)}>{footer}</div>
         </footer>
       )}
-    </div>
+    </motion.div>
   );
 }

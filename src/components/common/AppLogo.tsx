@@ -6,7 +6,7 @@ interface AppLogoProps {
 }
 
 /**
- * Simple geometric "AT" monogram in corporate navy (#0B2545) and green (#0F7B55).
+ * Simple geometric "AT" monogram in corporate navy (#0B1F3A) and emerald (#0F7A57).
  * Matches the logo used in Login, Header, app icon, and PDFs.
  */
 export function AppLogo({ size = "md", className }: AppLogoProps) {
@@ -17,10 +17,10 @@ export function AppLogo({ size = "md", className }: AppLogoProps) {
       viewBox="0 0 64 64"
       fill="none"
       aria-hidden="true"
-      className={cn(dimensions, "shrink-0 rounded-lg", className)}
+      className={cn(dimensions, "shrink-0 rounded-xl", className)}
     >
-      <rect width="64" height="64" rx="14" fill="#0B2545" />
-      <rect x="0" y="54" width="64" height="10" fill="#0F7B55" />
+      <rect width="64" height="64" rx="14" fill="#0B1F3A" />
+      <rect x="0" y="54" width="64" height="10" fill="#0F7A57" />
       <path
         d="M11 43L20.5 18H25.5L35 43H30L27.8 36.8H18.2L16 43H11ZM19.6 32.6H26.4L23 22.8L19.6 32.6Z"
         fill="#FFFFFF"

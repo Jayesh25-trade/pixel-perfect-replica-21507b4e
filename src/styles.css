@@ -53,100 +53,100 @@
   --color-chart-5: var(--chart-5);
 }
 
-/* Light Theme — Clean Corporate Banking Palette */
+/* Light Theme — Calm Modern Banking Palette */
 :root {
-  --radius: 0.5rem;
+  --radius: 0.75rem;
   --background: #f5f7fa;
   --surface: #ffffff;
-  --navy: #0b2545;
-  --foreground: #0b2545;
+  --navy: #0b1f3a;
+  --foreground: #0b1f3a;
   --card: #ffffff;
-  --card-foreground: #0b2545;
+  --card-foreground: #0b1f3a;
   --popover: #ffffff;
-  --popover-foreground: #0b2545;
+  --popover-foreground: #0b1f3a;
 
-  /* Green #0F7B55 for primary actions & money coming in */
-  --primary: #0f7b55;
-  --primary-hover: #0c6545;
+  /* Emerald #0F7A57 for primary buttons, profit & money to receive */
+  --primary: #0f7a57;
+  --primary-hover: #0c6245;
   --primary-foreground: #ffffff;
 
-  --positive: #0f7b55;
-  --positive-subtle: #eaf5f0;
+  --positive: #0f7a57;
+  --positive-subtle: #e9f5f0;
 
-  --secondary: #eef2f6;
-  --secondary-foreground: #0b2545;
-  --muted: #eef2f6;
+  --secondary: #eef2f7;
+  --secondary-foreground: #0b1f3a;
+  --muted: #eef2f7;
   --muted-foreground: #475569;
 
-  --accent: #eef2f6;
-  --accent-foreground: #0b2545;
+  --accent: #eef2f7;
+  --accent-foreground: #0b1f3a;
 
-  /* Red #B3261E for money to pay & confirmation danger */
-  --destructive: #b3261e;
+  /* Red #B42318 for money to pay & delete actions */
+  --destructive: #b42318;
   --destructive-subtle: #fdecea;
   --destructive-foreground: #ffffff;
 
-  /* Amber ONLY for pending or overdue */
+  /* Amber #B45309 for overdue & Sardarji commission */
   --warning: #b45309;
   --warning-subtle: #fef3e2;
   --warning-foreground: #92400e;
 
   --neutral-status: #475569;
-  --neutral-status-subtle: #eef2f6;
+  --neutral-status-subtle: #eef2f7;
   --neutral-status-foreground: #334155;
 
-  --border: #d9e0ea;
+  --border: #e4e8ef;
   --input: #cbd5e1;
-  --ring: #0b2545;
+  --ring: #0b1f3a;
 
-  --chart-1: #0b2545;
-  --chart-2: #0f7b55;
+  --chart-1: #0b1f3a;
+  --chart-2: #0f7a57;
   --chart-3: #64748b;
   --chart-4: #b45309;
-  --chart-5: #b3261e;
+  --chart-5: #b42318;
 }
 
 /* Dark Theme */
 .dark {
-  --radius: 0.5rem;
-  --background: #0f172a;
-  --surface: #1e293b;
+  --radius: 0.75rem;
+  --background: #0b1220;
+  --surface: #131c2e;
   --navy: #f8fafc;
   --foreground: #f8fafc;
-  --card: #1e293b;
+  --card: #131c2e;
   --card-foreground: #f8fafc;
-  --popover: #1e293b;
+  --popover: #131c2e;
   --popover-foreground: #f8fafc;
 
-  --primary: #109467;
-  --primary-hover: #0f7b55;
-  --primary-foreground: #ffffff;
+  --primary: #10b981;
+  --primary-hover: #059669;
+  --primary-foreground: #052e20;
 
   --positive: #34d399;
-  --positive-subtle: rgba(16, 148, 103, 0.18);
+  --positive-subtle: rgba(16, 185, 129, 0.16);
 
-  --secondary: #283548;
+  --secondary: #1e293b;
   --secondary-foreground: #f8fafc;
-  --muted: #283548;
+  --muted: #1e293b;
   --muted-foreground: #cbd5e1;
 
-  --accent: #283548;
+  --accent: #1e293b;
   --accent-foreground: #f8fafc;
 
   --destructive: #f87171;
-  --destructive-subtle: rgba(179, 38, 30, 0.22);
+  --destructive-subtle: rgba(180, 35, 24, 0.24);
   --destructive-foreground: #ffffff;
 
   --warning: #fbbf24;
-  --warning-subtle: rgba(180, 83, 9, 0.22);
+  --warning-subtle: rgba(180, 83, 9, 0.24);
   --warning-foreground: #fde68a;
 
   --neutral-status: #cbd5e1;
-  --neutral-status-subtle: #283548;
+  --neutral-status-subtle: #1e293b;
   --neutral-status-foreground: #f1f5f9;
 
-  --border: #334155;
-  --input: #475569;
+  --border: #263449;
+  --input: #3b4b66;
   --ring: #38bdf8;
 
   --chart-1: #60a5fa;
@@ -184,6 +184,22 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.shadow-card {
+  box-shadow:
+    0 1px 2px rgba(11, 31, 58, 0.04),
+    0 1px 3px rgba(11, 31, 58, 0.03);
+}
+
+.dark .shadow-card {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.shadow-float {
+  box-shadow:
+    0 8px 20px rgba(11, 31, 58, 0.18),
+    0 2px 6px rgba(11, 31, 58, 0.1);
 }
 
 .safe-bottom {
