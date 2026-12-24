@@ -368,6 +368,7 @@ function AppIndex() {
           }}
           load={editingLoad}
           parties={parties}
+          payments={payments}
           settings={settings}
           onUpdateLoad={async (id, updates) => {
             try {

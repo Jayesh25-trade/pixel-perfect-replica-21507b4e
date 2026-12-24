@@ -248,16 +248,10 @@ export function useSardarjiPayments(): SardarjiPayment[] {
 // ==========================================
 
 export function getLoadPurchaseTotalIncGst(load: LoadDetail): number {
-  if (load.material === "coal" && (load.purchase_tcs === undefined || load.purchase_tcs === 0)) {
-    return round2(((load.purchase_amount ?? 0) + (load.purchase_gst ?? 0)) * 1.02);
-  }
   return round2(load.purchase_total ?? 0);
 }
 
 export function getLoadPurchasePendingIncGst(load: LoadDetail): number {
-  if (load.material === "coal" && (load.purchase_tcs === undefined || load.purchase_tcs === 0)) {
-    return Math.max(0, round2(getLoadPurchaseTotalIncGst(load) - (load.purchase_paid ?? 0)));
-  }
   return Math.max(0, round2(load.purchase_pending ?? 0));
 }
 

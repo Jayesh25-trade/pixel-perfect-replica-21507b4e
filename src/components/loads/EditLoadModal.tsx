@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type { LoadDetail, Party, Settings } from "@/hooks/use-load-accounts";
+import type { LoadDetail, Party, Payment, Settings } from "@/hooks/use-load-accounts";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import {
   computeCommissionForDate,
@@ -25,6 +25,7 @@ interface EditLoadModalProps {
   onOpenChange: (open: boolean) => void;
   load: LoadDetail | null;
   parties: Party[];
+  payments?: Payment[] | undefined;
   settings?: Settings | undefined;
   onUpdateLoad: (id: string, updates: Partial<TablesInsert<"loads">>) => Promise<void>;
   onSoftDelete?: ((id: string) => Promise<void>) | undefined;
@@ -37,6 +38,7 @@ export function EditLoadModal({
   onOpenChange,
   load,
   parties,
+  payments = [],
   settings,
   onUpdateLoad,
   onSoftDelete,
@@ -243,6 +245,8 @@ export function EditLoadModal({
       setDeleting(false);
     }
   };
+
+  const loadPayments = payments.filter((p) => p.load_id === load.id);
 
   const supplierName = formatPartyName(suppliers.find((s) => s.id === supplierId)?.name ?? "");
   const agencyName = formatPartyName(agencies.find((a) => a.id === agencyId)?.name ?? "");
@@ -759,9 +763,39 @@ export function EditLoadModal({
       <ConfirmDialog
         open={confirmDeleteOpen}
         onOpenChange={setConfirmDeleteOpen}
-        title="Delete this truck?"
-        description={`This will remove truck ${formatTruckNo(load.truck_number)} and its bills from your accounts.`}
-        confirmLabel="Delete Truck"
+        title={
+          loadPayments.length > 0
+            ? `Warning: Truck has ${loadPayments.length} payment${loadPayments.length === 1 ? "" : "s"}`
+            : "Delete this truck?"
+        }
+        description={
+          loadPayments.length > 0 ? (
+            <span className="block space-y-2">
+              <span className="block font-semibold text-destructive">
+                Truck {formatTruckNo(load.truck_number)} already has {loadPayments.length} recorded{" "}
+                {loadPayments.length === 1 ? "payment" : "payments"} totaling{" "}
+                {formatINR2(loadPayments.reduce((sum, p) => sum + Number(p.amount), 0))}. Deleting
+                this truck will leave them unlinked unless you delete those payments first:
+              </span>
+              <span className="block max-h-40 overflow-y-auto rounded-lg border border-border bg-secondary/40 p-2.5 space-y-1 text-sm text-foreground">
+                {loadPayments.map((p) => (
+                  <span key={p.id} className="block tabular-nums">
+                    • {formatDateUI(p.payment_date)} ·{" "}
+                    {p.kind === "sale"
+                      ? "Buyer Receipt"
+                      : p.kind === "freight"
+                        ? "Transport"
+                        : "Supplier"}{" "}
+                    ({p.mode}) — {formatINR2(p.amount)}
+                  </span>
+                ))}
+              </span>
+            </span>
+          ) : (
+            `This will remove truck ${formatTruckNo(load.truck_number)} and its bills from your accounts.`
+          )
+        }
+        confirmLabel={loadPayments.length > 0 ? "Delete Truck Anyway" : "Delete Truck"}
         cancelLabel="Cancel"
         variant="danger"
         loading={deleting}

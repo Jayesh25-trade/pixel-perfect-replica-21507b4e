@@ -39,6 +39,7 @@ import { useExtraPayments } from "@/lib/extra-payments";
 import {
   formatDateUI,
   formatINRWhole,
+  formatMonthUI,
   formatPartyName,
   formatTons2,
   formatTruckNo,
@@ -113,6 +114,12 @@ export function HomeView({
 
   const thisMonthKey = useMemo(() => getMonthKeyOffset(0), []);
   const lastMonthKey = useMemo(() => getMonthKeyOffset(-1), []);
+  const periodLabel =
+    period === "all"
+      ? "All-Time"
+      : period === "this_month"
+        ? formatMonthUI(thisMonthKey)
+        : formatMonthUI(lastMonthKey);
 
   const metrics = useMemo(() => {
     let totalPurchaseIncGst = 0;
@@ -139,8 +146,12 @@ export function HomeView({
       return Boolean(dateStr && dateStr.startsWith(lastMonthKey));
     };
 
+    const activeLoadIds = new Set<string>();
+
     loads.forEach((l) => {
-      // Overall pending balances across all loads
+      activeLoadIds.add(l.id);
+
+      // Overall pending balances across all active loads (All-Time Khata Standing)
       const loadPurchaseTotal = getLoadPurchaseTotalIncGst(l);
       const loadPurchasePaid = l.purchase_paid ?? 0;
       const supPending = getLoadPurchasePendingIncGst(l);
@@ -163,8 +174,7 @@ export function HomeView({
         }
       }
 
-      // Period Purchase & Transport (based on load_date)
-      // Total Investment only counts actual cash paid (never unpaid supplier/transport dues)
+      // Period Purchase & Transport bills (based on load_date)
       if (matchMonth(l.load_date)) {
         totalPurchaseIncGst += loadPurchaseTotal;
         totalPurchasePaid += loadPurchasePaid;
@@ -196,6 +206,19 @@ export function HomeView({
       }
     });
 
+    // Cash paid to active suppliers & transporters filtered consistently by payment_date
+    const periodSupTransPaidByPaymentDate =
+      payments.length > 0
+        ? payments
+            .filter(
+              (p) =>
+                activeLoadIds.has(p.load_id) &&
+                (p.kind === "purchase" || p.kind === "freight") &&
+                matchMonth(p.payment_date),
+            )
+            .reduce((sum, p) => sum + Number(p.amount), 0)
+        : totalPurchasePaid + totalTransportPaid;
+
     const periodSardarjiPaid = sardarjiPayments
       .filter((p) => matchMonth(p.payment_date))
       .reduce((sum, p) => sum + p.amount, 0);
@@ -205,9 +228,8 @@ export function HomeView({
       .reduce((sum, p) => sum + p.amount, 0);
 
     const totalInvestment =
-      Math.round(
-        (totalPurchasePaid + totalTransportPaid + periodSardarjiPaid + periodExtraPaid) * 100,
-      ) / 100;
+      Math.round((periodSupTransPaidByPaymentDate + periodSardarjiPaid + periodExtraPaid) * 100) /
+      100;
 
     const periodPendingOutflow =
       Math.round((totalPurchasePending + totalTransportPending) * 100) / 100;
@@ -245,7 +267,16 @@ export function HomeView({
       youWillGet,
       overdueReceivable,
     };
-  }, [loads, period, thisMonthKey, lastMonthKey, commissionRules, sardarjiPayments, extraPayments]);
+  }, [
+    loads,
+    payments,
+    period,
+    thisMonthKey,
+    lastMonthKey,
+    commissionRules,
+    sardarjiPayments,
+    extraPayments,
+  ]);
 
   const recentLoads = useMemo(() => loads.slice(0, 5), [loads]);
 
@@ -356,14 +387,10 @@ export function HomeView({
             icon={<Wallet className="h-5 w-5" />}
             subtext={
               metrics.periodExtraPaid > 0
-                ? `Incl. ${formatINRWhole(metrics.periodExtraPaid)} extra · ${
-                    metrics.periodPendingOutflow > 0
-                      ? `Excl. ${formatINRWhole(metrics.periodPendingOutflow)} due`
-                      : "All paid"
-                  }`
-                : metrics.periodPendingOutflow > 0
+                ? `${periodLabel} cash paid · Incl. ${formatINRWhole(metrics.periodExtraPaid)} extra`
+                : period === "all" && metrics.periodPendingOutflow > 0
                   ? `Cash paid · Excl. ${formatINRWhole(metrics.periodPendingOutflow)} due`
-                  : "Sup + Transp + Comm. paid"
+                  : `${periodLabel} cash paid out`
             }
           />
 
@@ -373,8 +400,8 @@ export function HomeView({
             icon={<Truck className="h-5 w-5" />}
             subtext={
               metrics.totalTransportPending > 0
-                ? `Paid ${formatINRWhole(metrics.totalTransportPaid)} · Due ${formatINRWhole(metrics.totalTransportPending)}`
-                : `Paid ${formatINRWhole(metrics.totalTransportPaid)} · Settled`
+                ? `${periodLabel} bills · Due ${formatINRWhole(metrics.totalTransportPending)}`
+                : `${periodLabel} · Paid ${formatINRWhole(metrics.totalTransportPaid)}`
             }
           />
 
@@ -384,8 +411,8 @@ export function HomeView({
             icon={<ShoppingBag className="h-5 w-5" />}
             subtext={
               metrics.totalPurchasePending > 0
-                ? `Paid ${formatINRWhole(metrics.totalPurchasePaid)} · Due ${formatINRWhole(metrics.totalPurchasePending)}`
-                : `Paid ${formatINRWhole(metrics.totalPurchasePaid)} · Settled`
+                ? `${periodLabel} bills · Due ${formatINRWhole(metrics.totalPurchasePending)}`
+                : `${periodLabel} · Paid ${formatINRWhole(metrics.totalPurchasePaid)}`
             }
           />
 
@@ -394,7 +421,7 @@ export function HomeView({
             value={formatINRWhole(metrics.totalSalesIncGst)}
             tone="receive"
             icon={<IndianRupee className="h-5 w-5" />}
-            subtext={`Inc GST · ${formatTons2(metrics.periodTonsSold)}`}
+            subtext={`${periodLabel} inc GST · ${formatTons2(metrics.periodTonsSold)}`}
           />
 
           {/* 5. Sardarji Commission: Remaining BIG, Total & Paid SMALL */}
@@ -455,26 +482,26 @@ export function HomeView({
           />
 
           <StatCard
-            label="7. Payment Due by Us"
+            label="7. Payment Due by Us (All-Time)"
             value={formatINRWhole(metrics.paymentDueByUs)}
             tone="pay"
             icon={<ArrowUpRight className="h-5 w-5" />}
-            subtext={`Supplier ${formatINRWhole(metrics.supplierDue)} · Transport ${formatINRWhole(metrics.transporterDue)}`}
+            subtext={`All-Time Balance · Sup ${formatINRWhole(metrics.supplierDue)} · Transp ${formatINRWhole(metrics.transporterDue)}`}
             onClick={onViewParties ? () => onViewParties("payable") : undefined}
           />
 
           <StatCard
-            label="You will get"
+            label="You will get (All-Time)"
             value={formatINRWhole(metrics.youWillGet)}
             tone="receive"
             icon={<ArrowDownLeft className="h-5 w-5" />}
             subtext={
               metrics.overdueReceivable > 0 ? (
                 <span className="text-warning font-semibold whitespace-nowrap">
-                  {formatINRWhole(metrics.overdueReceivable)} overdue
+                  All-Time Balance · {formatINRWhole(metrics.overdueReceivable)} overdue
                 </span>
               ) : (
-                "Pending from buyers"
+                "All-Time Balance · Pending from buyers"
               )
             }
             onClick={onViewParties ? () => onViewParties("buyer") : undefined}

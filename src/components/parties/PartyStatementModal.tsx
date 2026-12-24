@@ -142,7 +142,7 @@ export function PartyStatementModal({
           date: l.load_date,
           voucherType: "Purchase Bill",
           particulars: normalizeRupeeText(
-            `By Purchase A/c (${truckFormatted} · ${formatTons(l.tons_bought)} ${l.material} @ ${formatINR2(l.buy_rate)}/t + ${l.gst_rate}% GST ${formatINR2(l.purchase_gst)})`,
+            `By Purchase A/c (${truckFormatted} · ${formatTons(l.tons_bought)} ${l.material} @ ${formatINR2(l.buy_rate)}/t + ${l.gst_rate}% GST ${formatINR2(l.purchase_gst)}${(l.purchase_tcs ?? 0) > 0 ? ` + ${l.tcs_rate ?? 0}% TCS ${formatINR2(l.purchase_tcs)}` : ""})`,
           ),
           reference: truckFormatted,
           debit: 0,

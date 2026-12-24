@@ -3,11 +3,14 @@ import {
   addSardarjiPayment,
   computeCommissionForDate,
   deleteSardarjiPayment,
+  getLoadPurchasePendingIncGst,
+  getLoadPurchaseTotalIncGst,
   getSardarjiPayments,
   getSardarjiRateForDate,
   updateSardarjiPayment,
   type CommissionRule,
 } from "@/lib/sardarji-commission";
+import type { LoadDetail } from "@/hooks/use-load-accounts";
 
 describe("Sardarji Commission Effective-Date Schedule & Payments CRUD", () => {
   const rules: CommissionRule[] = [
@@ -58,5 +61,20 @@ describe("Sardarji Commission Effective-Date Schedule & Payments CRUD", () => {
     const afterDelete = deleteSardarjiPayment(createdId);
     expect(afterDelete).toHaveLength(0);
     expect(getSardarjiPayments()).toHaveLength(0);
+  });
+
+  it("uses stored SQL purchase_total and purchase_pending without hardcoded 1.02 TCS override", () => {
+    const mockCoalLoadWithoutTcs = {
+      material: "coal",
+      purchase_amount: 100000,
+      purchase_gst: 18000,
+      purchase_tcs: 0,
+      purchase_total: 118000,
+      purchase_paid: 50000,
+      purchase_pending: 68000,
+    } as LoadDetail;
+
+    expect(getLoadPurchaseTotalIncGst(mockCoalLoadWithoutTcs)).toBe(118000);
+    expect(getLoadPurchasePendingIncGst(mockCoalLoadWithoutTcs)).toBe(68000);
   });
 });

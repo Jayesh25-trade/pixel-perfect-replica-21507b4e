@@ -90,8 +90,8 @@ export function exportLoadsToExcel(loads: LoadDetail[], title = "Complete CA Reg
     const purchaseAmount = Number(l.purchase_amount ?? tonsBought * buyRate);
     const gstRate = Number(l.gst_rate ?? (l.material === "coal" ? 18 : 5));
     const inputGst = Number(l.purchase_gst ?? (purchaseAmount * gstRate) / 100);
-    const tcsRate = l.material === "coal" ? 2 : 0;
-    const tcsAmount = l.material === "coal" ? (purchaseAmount + inputGst) * 0.02 : 0;
+    const tcsRate = Number(l.tcs_rate ?? 0);
+    const tcsAmount = Number(l.purchase_tcs ?? 0);
     const totalSupplierBill = Number(l.purchase_total ?? purchaseAmount + inputGst + tcsAmount);
     const supplierPaid = Number(l.purchase_paid ?? 0);
     const supplierPending = Number(l.purchase_pending ?? totalSupplierBill - supplierPaid);
@@ -284,7 +284,7 @@ export async function exportLoadsToPdf(loads: LoadDetail[], title = "Complete CA
     const purch = Number(l.purchase_amount ?? tonsB * buyR);
     const gstR = Number(l.gst_rate ?? (l.material === "coal" ? 18 : 5));
     const inGst = Number(l.purchase_gst ?? (purch * gstR) / 100);
-    const tcs = l.material === "coal" ? (purch + inGst) * 0.02 : 0;
+    const tcs = Number(l.purchase_tcs ?? 0);
     const supBill = Number(l.purchase_total ?? purch + inGst + tcs);
     const freight = Number(l.freight_amount ?? tonsB * Number(l.freight_rate ?? 0));
     const tonsS = Number(l.tons_received ?? 0);

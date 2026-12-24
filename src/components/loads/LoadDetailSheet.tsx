@@ -78,12 +78,7 @@ export function LoadDetailSheet({
 
   const purchaseTotal = getLoadPurchaseTotalIncGst(load);
 
-  const purchaseTcsValue =
-    load.purchase_tcs !== undefined && load.purchase_tcs > 0
-      ? load.purchase_tcs
-      : load.material === "coal"
-        ? Math.round(((load.purchase_amount ?? 0) + (load.purchase_gst ?? 0)) * 0.02 * 100) / 100
-        : 0;
+  const purchaseTcsValue = load.purchase_tcs ?? 0;
 
   const purchasePending = getLoadPurchasePendingIncGst(load);
 
@@ -814,9 +809,39 @@ export function LoadDetailSheet({
       <ConfirmDialog
         open={confirmDeleteOpen}
         onOpenChange={setConfirmDeleteOpen}
-        title="Delete this truck?"
-        description={`This will remove truck ${formatTruckNo(load.truck_number)} and its bills from your accounts.`}
-        confirmLabel="Delete Truck"
+        title={
+          loadPayments.length > 0
+            ? `Warning: Truck has ${loadPayments.length} payment${loadPayments.length === 1 ? "" : "s"}`
+            : "Delete this truck?"
+        }
+        description={
+          loadPayments.length > 0 ? (
+            <span className="block space-y-2">
+              <span className="block font-semibold text-destructive">
+                Truck {formatTruckNo(load.truck_number)} already has {loadPayments.length} recorded{" "}
+                {loadPayments.length === 1 ? "payment" : "payments"} totaling{" "}
+                {formatINR2(loadPayments.reduce((sum, p) => sum + Number(p.amount), 0))}. Deleting
+                this truck will leave them unlinked unless you delete those payments first:
+              </span>
+              <span className="block max-h-40 overflow-y-auto rounded-lg border border-border bg-secondary/40 p-2.5 space-y-1 text-sm text-foreground">
+                {loadPayments.map((p) => (
+                  <span key={p.id} className="block tabular-nums">
+                    • {formatDateUI(p.payment_date)} ·{" "}
+                    {p.kind === "sale"
+                      ? "Buyer Receipt"
+                      : p.kind === "freight"
+                        ? "Transport"
+                        : "Supplier"}{" "}
+                    ({p.mode}) — {formatINR2(p.amount)}
+                  </span>
+                ))}
+              </span>
+            </span>
+          ) : (
+            `This will remove truck ${formatTruckNo(load.truck_number)} and its bills from your accounts.`
+          )
+        }
+        confirmLabel={loadPayments.length > 0 ? "Delete Truck Anyway" : "Delete Truck"}
         cancelLabel="Cancel"
         variant="danger"
         loading={deleting}
